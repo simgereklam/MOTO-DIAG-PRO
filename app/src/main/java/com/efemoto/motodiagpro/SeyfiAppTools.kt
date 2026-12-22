@@ -29,7 +29,10 @@ class SeyfiAppTools(
                   "connection_status",
                   "show_home",
                   "show_tests",
-                  "export_report"
+                  "export_report",
+                  "open_abs_workbench",
+                  "scan_abs_ecu",
+                  "analyze_root_cause"
                 ],
                 "description": "Gerçekleştirilecek uygulama işlemi"
               }

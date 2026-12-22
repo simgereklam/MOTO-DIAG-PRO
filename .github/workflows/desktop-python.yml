@@ -8,11 +8,16 @@ on:
     paths:
       - "SEYFI_USTA_MASAUSTU.py"
       - "seyfi_voice.py"
+      - "motodiag/**"
+      - "tests/**"
+      - "assets/knowledge/**"
       - "scripts/prepare_desktop_assets.py"
       - ".github/workflows/desktop-python.yml"
   pull_request:
     paths:
       - "SEYFI_USTA_MASAUSTU.py"
+      - "motodiag/**"
+      - "tests/**"
       - ".github/workflows/desktop-python.yml"
 
 jobs:
@@ -25,5 +30,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install flask flask-socketio pytest
       - name: Check Python syntax
-        run: python -m py_compile SEYFI_USTA_MASAUSTU.py seyfi_voice.py scripts/prepare_desktop_assets.py
+        run: python -m compileall -q SEYFI_USTA_MASAUSTU.py seyfi_voice.py scripts/prepare_desktop_assets.py motodiag
+      - name: Run diagnostic engine & ABS Seed-Key tests
+        run: pytest -q

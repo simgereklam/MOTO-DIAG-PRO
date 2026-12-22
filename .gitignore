@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.gradle/
+app/build/
+build/
+dist/
+release/
+*.db
+Servis_Loglari.txt
+diag_log_*.txt

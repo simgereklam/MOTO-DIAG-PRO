@@ -86,39 +86,28 @@ def write_log(action, details):
     except: pass
 
 def akilli_teshis(dtc_codes, live_data):
-    """Yalnizca bilinen DTC anlamlarini ve mevcut canli veriyi kullanir."""
+    """Motor + ABS çoklu DTC korelasyonu ve canlı sensör füzyonu ile akıllı kök neden teşhisi üretir."""
     live_data = live_data if isinstance(live_data, dict) else {}
-    codes = {str(code).strip().upper() for code in (dtc_codes or []) if str(code).strip()}
+    codes = [str(code).strip().upper() for code in (dtc_codes or []) if str(code).strip()]
+    try:
+        from motodiag.intelligence import DiagnosticIntelligenceEngine
+        engine = DiagnosticIntelligenceEngine()
+        engine_codes = [c for c in codes if not c.startswith("C")]
+        abs_codes = [c for c in codes if c.startswith("C")]
+        result = engine.analyze(engine_dtcs=engine_codes, abs_dtcs=abs_codes, live_data=live_data)
+        out = []
+        for finding in result.get("findings", []):
+            checks = "; ".join(finding.get("recommended_checks", [])[:2])
+            suffix = f" Kontroller: {checks}." if checks else ""
+            out.append(f"[{finding['severity'].upper()}] {finding['title']} — {finding['explanation']}{suffix}")
+        if out:
+            return out
+    except Exception:
+        pass
     teshisler = []
-    if "P0171" in codes:
-        details = []
-        try:
-            stft = live_data.get("stft")
-            if stft is not None and float(stft) > 15:
-                details.append("STFT yuksek; zayif karisim egilimini destekliyor")
-            elif stft is not None and float(stft) < -15:
-                details.append("STFT negatif; ayri incelenmeli")
-        except (TypeError, ValueError):
-            pass
-        try:
-            map_val = live_data.get("map")
-            if map_val is not None:
-                details.append("olculen emme basinci: {} kPa".format(float(map_val)))
-        except (TypeError, ValueError):
-            pass
-        suffix = (" Canli veri: " + "; ".join(details) + ".") if details else ""
-        teshisler.append("P0171 — Sistem cok fakir (Bank 1). Olası nedenler: emme/vakum kacagi, yakit beslemesi veya egzoz kacagi. Hortumlari, yakit basincini ve egzoz sizdirmazligini olcerek kontrol edin." + suffix)
-    misfire_codes = sorted(code for code in codes if code in {"P0300", "P0301", "P0302", "P0303", "P0304"})
-    for code in misfire_codes:
-        meaning = "rastgele/coklu silindir teklemesi" if code == "P0300" else "silindir {} teklemesi".format(code[-1])
-        teshisler.append("{} — {}. Bujiyi, bobin/buji basligini, enjektoru ve kompresyonu kontrol edin; kod tek basina parca degisimini kanitlamaz.".format(code, meaning))
-    if "P0511" in codes:
-        teshisler.append("P0511 — Rolanti hava kontrol devresi arizasi. Kablo/soket, aracta mevcutsa rolanti hava kontrol valfi ve gaz kelebegi hava kanalini servis prosedurune gore kontrol edin. Bu kod TPS yuzdesiyle tek basina teshis edilmez.")
-    if "P0335" in codes:
-        teshisler.append("P0335 — Krank mili konum sensoru A devresi/sinyali. Sensor soketi ve kablosu, sensor montaji, tetik carki ve mars sirasinda devir sinyalini kontrol edin. Kodu silmek arizayi onarmaz.")
-    known = {"P0171", "P0511", "P0335", "P0300", "P0301", "P0302", "P0303", "P0304"}
-    for code in sorted(codes - known):
-        teshisler.append("{} — Bu kod icin dogrulanmis aciklama kutuphanede yok. Marka/model ECU servis dokumanina gore dogrulayin; tahmini parca onerisi verilmedi.".format(code))
+    for code in sorted(set(codes)):
+        desc = dtc_desc(code)
+        teshisler.append(f"{code} — {desc}. Kablo, soket, besleme ve canlı verilerle doğrulanmalı.")
     return teshisler
 
 def anomali_kontrol(data):
@@ -283,31 +272,29 @@ class ELM327TcpConnection:
         return prefix in compact
 
     def _discover_supported_pids(self, first_response):
-        """0100/0120/0140/0160 bitmap zincirini okuyup desteklenen PID numaralarını döndürür."""
+        """0100/0120/0140/0160 HEX bitmap zincirini okuyup desteklenen PID numaralarını döndürür."""
         supported = set()
         response = first_response
-        for block_start in (1, 21, 41, 61):
-            prefix = f'41{block_start:02X}'
+        for block_base in (0x00, 0x20, 0x40, 0x60):
+            prefix = f'41{block_base:02X}'
             payload = self._hex_payload(response)
             pos = payload.find(prefix)
             if pos < 0:
-                return None
+                return supported if supported else None
             hex_data = payload[pos + len(prefix):]
             if len(hex_data) < 8:
-                return None
+                return supported if supported else None
             try:
                 bitmap = bytes.fromhex(hex_data[:8])
             except ValueError:
-                return None
+                return supported if supported else None
             for bit_index in range(32):
                 if bitmap[bit_index // 8] & (1 << (7 - (bit_index % 8))):
-                    supported.add(block_start + bit_index)
-            # Her bitmap'in son PID biti, bir sonraki bitmap'in mevcut olduğunu belirtir.
-            continuation_pid = block_start + 31
-            if block_start == 61 or continuation_pid not in supported:
+                    supported.add(block_base + 1 + bit_index)
+            next_base = block_base + 0x20
+            if block_base == 0x60 or next_base not in supported:
                 break
-            next_start = block_start + 20
-            response = self._exchange(f'01{next_start:02X}', wait=5.0)
+            response = self._exchange(f'01{next_base:02X}', wait=5.0)
         return supported
 
     def pid_supported(self, pid_hex):
@@ -878,36 +865,109 @@ pre{color:#00ff00;margin:5px 0;font-family:'Consolas',monospace;font-size:12px;w
 <div id="tab-test" class="container"><div class="panel"><h3 style="color:#00e5ff;margin-top:0">🧪 TEST / SERVİS</h3><div class="title" style="margin-top:15px; color:#fff;">MÜŞTERİ VE LOG BİLGİLERİ</div><div class="service-box"><input id="musteri" placeholder="Müşteri Adı" onchange="updateInfo()"><input id="plaka" placeholder="Plaka / Şase No" onchange="updateInfo()"><input id="sikayet" placeholder="Servis Şikayeti" onchange="updateInfo()"></div><div class="test-block"><div class="title">BAĞLANTI BİLGİSİ</div><pre id="test_info">-</pre><button class="btn test-btn" onclick="testGetInfo()">🔄 YENİLE</button><button class="btn test-btn" style="border-color:#00ff00;color:#00ff00" onclick="window.open('/log', '_blank')">📄 SERVİS LOGLARINI AÇ</button></div><div class="test-block"><div class="title">ECU BİLGİSİ</div><pre id="test_ecu" style="color:#ffea00;min-height:40px">-</pre><button class="btn test-btn" onclick="testGetEcu()">📋 ECU SORGULA</button></div><div class="test-block"><div class="title">RAW OBD KOMUTU</div><input id="test_cmd_input" class="test-input" placeholder="örn: 0100"><button class="btn test-btn" onclick="testSendRaw()">▶ GÖNDER</button><pre id="test_raw_out" style="min-height:40px">-</pre></div></div></div>
 <div id="tab-abs" class="container">
  <div class="panel">
-  <div class="module-head"><h2 style="color:#ff626f">🛑 ABS KONTROL ÜNİTESİ</h2><span class="module-status">PROFİL BEKLİYOR · KOMUT GÖNDERİLMİYOR</span></div>
-  <p style="color:#aab5c2">ABS, motor ECU'sundan bağımsız bir kontrol modülü olarak yönetilir. Bu sayfa kendi bağlantı, arıza tarama ve canlı veri alanlarına sahiptir.</p>
+  <div class="module-head"><h2 style="color:#ff626f">🛑 ABS KONTROL ÜNİTESİ · J2534 &amp; VIECAR WI-FI</h2><span class="module-status" id="abs_badge">HAZIR · J2534 / VIECAR WI-FI / CAN</span></div>
+  <p style="color:#aab5c2">ABS, motor ECU'sundan bağımsız bir kontrol modülü olarak yönetilir. J2534 PassThru, Viecar Wi-Fi (ATSH/ATCRA), USB ELM327 veya python-can ile doğrudan ABS UDS (ISO 14229) ve 0x27 SecurityAccess (Seed-Key) işlemleri yapılabilir.</p>
   <div class="module-grid">
-   <div class="module-card"><div class="k">Modül bağlantısı</div><div class="v" id="abs_conn_state">Bağlı değil</div><div class="hint">Motor ECU bağlantısından ayrı durum göstergesi</div></div>
-   <div class="module-card"><div class="k">ABS ECU kimliği</div><div class="v" id="abs_ecu_id">Henüz okunmadı</div><div class="hint">Üretici / parça no / yazılım kimliği</div></div>
-   <div class="module-card"><div class="k">İletişim profili</div><div class="v" id="abs_protocol">Doğrulanmadı</div><div class="hint">CAN / K-Line / üreticiye özel servis protokolü</div></div>
+   <div class="module-card"><div class="k">Modül bağlantısı</div><div class="v" id="abs_conn_state">Bağlı değil</div><div class="hint" id="abs_conn_hint">J2534 / Viecar Wi-Fi durum göstergesi</div></div>
+   <div class="module-card"><div class="k">ABS ECU kimliği</div><div class="v" id="abs_ecu_id">Henüz okunmadı</div><div class="hint" id="abs_vendor_hint">Üretici / parça no / yazılım kimliği</div></div>
+   <div class="module-card"><div class="k">Güvenlik (0x27 Seed-Key)</div><div class="v" id="abs_protocol" style="color:#ffc857">Kilitli</div><div class="hint" id="abs_guard_hint">Lockout koruması aktif (0/2 hata)</div></div>
   </div>
-  <div class="test-block"><div class="title">ARAÇ VE MODÜL PROFİLİ</div>
+
+  <div class="test-block"><div class="title">1. ADAPTÖR BAĞLANTISI (J2534 / VIECAR WI-FI / USB / CAN)</div>
    <div class="module-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-    <div><label class="title">Marka</label><select class="module-field" id="abs_brand"><option>Yamaha</option><option>Honda</option><option>Kawasaki</option><option>Suzuki</option><option>BMW Motorrad</option><option>KTM</option><option>Diğer</option></select></div>
-    <div><label class="title">Model</label><input class="module-field" id="abs_model" placeholder="Örn. MT-09 / NC750X"></div>
-    <div><label class="title">Model yılı</label><input class="module-field" id="abs_year" type="number" min="1980" max="2035" placeholder="2020"></div>
+    <div><label class="title">Bağlantı Tipi</label>
+     <select class="module-field" id="abs_tr_type" onchange="absTrTypeChange()">
+      <option value="j2534">J2534 PassThru (OpenPort / Scanmatik / Mongoose)</option>
+      <option value="viecar_wifi" selected>Viecar Wi-Fi (192.168.0.10:35000)</option>
+      <option value="elm_serial">USB / Bluetooth ELM327 (COM)</option>
+      <option value="python_can">CAN Arayüzü (PCAN / Kvaser / SocketCAN)</option>
+     </select>
+    </div>
+    <div><label class="title" id="abs_tr_target_lbl">Viecar IP:Port / J2534 DLL / COM</label><input class="module-field" id="abs_tr_target" value="192.168.0.10:35000" placeholder="192.168.0.10:35000 veya op20pt64.dll"></div>
+    <div><label class="title">CAN Bitrate / J2534 Cihaz Listesi</label>
+     <select class="module-field" id="abs_tr_j2534_list" onchange="if(this.value)document.getElementById('abs_tr_target').value=this.value"><option value="">500 kbps (Adaptör Tara ile J2534 listele)</option></select>
+    </div>
    </div>
-   <div class="module-actions"><button class="btn test-btn" disabled title="ECU protokolü doğrulanınca etkinleşecek">🔌 ABS BAĞLAN</button><button class="btn test-btn" disabled>🔍 ABS ARIZA TARA</button><button class="btn test-btn" disabled>🗑 ABS ARIZALARINI SİL</button></div>
+   <div class="module-actions">
+    <button class="btn test-btn" style="border-color:#00e5ff;color:#00e5ff" onclick="absDiscoverAdapters()">🔍 ADAPTÖRLERİ TARA</button>
+    <button class="btn test-btn" style="border-color:#00ff00;color:#00ff00" onclick="absConnectTransport()">⚡ ADAPTÖRE BAĞLAN</button>
+    <button class="btn test-btn" onclick="absDisconnectTransport()">🔌 BAĞLANTIYI KES</button>
+   </div>
+   <pre id="abs_tr_out" style="min-height:24px;color:#00e5ff">-</pre>
   </div>
-  <div class="module-note"><b>Güvenlik kilidi:</b> Bu aşamada ABS'ye rastgele CAN/K-Line komutu gönderilmiyor. ECU adresi, servis oturumu ve araç profili doğrulanmadan arıza silme veya pompa/valf çalıştırma açılmayacak.</div>
-  <h3 style="color:#ff8c96">ABS canlı veri ekranı</h3>
-  <div class="module-list">
-   <div class="module-item"><b>Ön tekerlek hızı</b><span id="abs_front_speed">Veri bekleniyor · km/h</span></div>
-   <div class="module-item"><b>Arka tekerlek hızı</b><span id="abs_rear_speed">Veri bekleniyor · km/h</span></div>
-   <div class="module-item"><b>ABS pompa / valf durumu</b><span>ECU destekliyorsa okunacak; şu an sorgu yok</span></div>
-   <div class="module-item"><b>Fren müşürü / basınç</b><span>Desteklenen sensör ve ECU profiline göre</span></div>
+
+  <div class="test-block"><div class="title">2. ABS MODÜL TARAMA &amp; ARIZA İŞLEMLERİ (0x19 / 0x14)</div>
+   <div class="module-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div><label class="title">Marka</label><select class="module-field" id="abs_brand"><option value="yamaha">Yamaha</option><option value="honda">Honda</option><option value="kawasaki">Kawasaki</option><option value="suzuki">Suzuki</option><option value="bmw">BMW Motorrad</option><option value="ktm">KTM</option><option value="diger">Diğer</option></select></div>
+    <div><label class="title">Hazır ABS Adresi</label>
+     <select class="module-field" id="abs_preset" onchange="var p=this.value.split(':');document.getElementById('abs_tx').value=p[0];document.getElementById('abs_rx').value=p[1]">
+      <option value="760:768">Bosch / Standart (0x760/768)</option>
+      <option value="7B0:7B8">Yamaha / ADVICS (0x7B0/7B8)</option>
+      <option value="720:728">Honda / Nissin (0x720/728)</option>
+      <option value="713:71B">Bosch Gen9 (0x713/71B)</option>
+      <option value="7A0:7A8">Continental (0x7A0/7A8)</option>
+      <option value="740:748">ABS / IMU (0x740/748)</option>
+      <option value="7D0:7D8">Şasi / ABS (0x7D0/7D8)</option>
+      <option value="7E2:7EA">İkincil ECU (0x7E2/7EA)</option>
+     </select>
+    </div>
+    <div><label class="title">TX ID (HEX)</label><input class="module-field" id="abs_tx" value="760"></div>
+    <div><label class="title">RX ID (HEX)</label><input class="module-field" id="abs_rx" value="768"></div>
+   </div>
+   <div class="module-actions">
+    <button class="btn test-btn" style="border-color:#ffaa00;color:#ffaa00" onclick="absDiscoverModules(false)">🔎 ABS MODÜLÜ OTOMATİK TARA</button>
+    <button class="btn test-btn" style="border-color:#ffaa00;color:#ffaa00" onclick="absDiscoverModules(true)">🔬 GENİŞ TARA (700-7E7)</button>
+    <button class="btn test-btn" style="border-color:#00ff00;color:#00ff00" onclick="absConnectModule()">🔌 ABS BAĞLAN</button>
+    <button class="btn test-btn" style="border-color:#00e5ff;color:#00e5ff" onclick="absReadDtcs()">🔍 ABS ARIZA OKU (0x19)</button>
+    <button class="btn test-btn" onclick="absClearDtcs()">🗑 ABS ARIZA SİL (0x14)</button>
+   </div>
+   <pre id="abs_mod_out" style="min-height:36px">-</pre>
   </div>
-  <h3 style="color:#ff8c96;margin-top:22px">ABS TEST VE TEŞHİS FONKSİYONLARI</h3>
-  <div class="module-list">
-   <div class="module-item"><b>Arıza geçmişini oku</b><span>Yalnızca seçili ABS ECU'sundan doğrulanmış yanıt alınırsa.</span></div>
-   <div class="module-item"><b>Arıza kodlarını sil ve doğrula</b><span>Silme sonrası ABS ECU yeniden okunmadan işlem başarılı sayılmaz.</span></div>
-   <div class="module-item"><b>Pompa ve valf aktif testi</b><span>Yalnızca model özelinde doğrulanmış prosedür ve güvenli servis koşullarında.</span></div>
-   <div class="module-item"><b>Ön / arka sensör karşılaştırması</b><span>Gerçek tekerlek hızı verileri aynı zaman çizelgesinde gösterilecek.</span></div>
-   <div class="module-item"><b>Arıza geçmişi ve rapor</b><span>Okunan DTC, durum bilgisi ve zaman damgası saklanacak.</span></div>
+
+  <div class="test-block" style="border-color:#ffaa00"><div class="title" style="color:#ffaa00">3. 🔑 ABS SECURITY ACCESS (0x27 SEED-KEY LABORATUVARI)</div>
+   <div class="module-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div><label class="title">Teşhis Oturumu (0x10)</label><select class="module-field" id="abs_sec_sess"><option value="3" selected>0x03 Extended Session</option><option value="2">0x02 Programming Session</option><option value="1">0x01 Default Session</option></select></div>
+    <div><label class="title">Güvenlik Seviyesi</label><select class="module-field" id="abs_sec_lvl"><option value="1" selected>0x01 (SendKey 0x02)</option><option value="3">0x03 (SendKey 0x04)</option><option value="5">0x05 (SendKey 0x06)</option><option value="17">0x11 (SendKey 0x12)</option><option value="19">0x13 (SendKey 0x14)</option><option value="33">0x21 (SendKey 0x22)</option></select></div>
+    <div><label class="title">Key Sağlayıcı (Manuel / Eklenti / DLL)</label><select class="module-field" id="abs_key_prov" onchange="absProvChange()"><option value="manual">Manuel HEX Key</option><option value="dll">Harici Windows Seed-Key DLL</option></select></div>
+   </div>
+   <div class="module-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <div><label class="title">Alınan Canlı ABS SEED (HEX)</label><input class="module-field" id="abs_seed_hex" readonly placeholder="Seed Al düğmesine basın..." style="color:#ffea00;font-weight:bold;font-size:16px"></div>
+    <div id="abs_manual_box"><label class="title">Gönderilecek KEY (HEX)</label><input class="module-field" id="abs_key_hex" placeholder="Örn. A1 B2 C3 D4"></div>
+    <div id="abs_dll_box" style="display:none"><label class="title">Seed-Key DLL Yolu (GenerateKeyEx)</label><input class="module-field" id="abs_dll_path" placeholder="C:\SeedKey\Bosch_ABS.dll"></div>
+   </div>
+   <div class="module-actions">
+    <button class="btn test-btn" style="border-color:#00e5ff;color:#00e5ff" onclick="absScanLevels()">🛡 SEVİYE TARA (GÜVENLİ)</button>
+    <button class="btn test-btn" style="border-color:#ffaa00;color:#ffaa00" onclick="absRequestSeed()">🔑 1. ABS SEED AL (0x27)</button>
+    <button class="btn test-btn" style="border-color:#00ff00;color:#00ff00" onclick="absSendKey(false)">🔓 2. KEY GÖNDER &amp; KİLİDİ AÇ</button>
+    <button class="btn test-btn" style="border-color:#d500ff;color:#d500ff" onclick="absSendKey(true)">⚡ TAZE SEED + OTOMATİK AÇ</button>
+    <button class="btn test-btn" onclick="absResetGuard()">↺ KİLİT KORUMASINI SIFIRLA</button>
+    <button class="btn test-btn" style="border-color:#888;color:#ccc" onclick="absLoadProviders()">↻ EKLENTİLERİ YENİLE</button>
+   </div>
+   <pre id="abs_sec_out" style="min-height:36px;color:#ffea00">Lockout Koruması: Seviye tarama yalnızca salt-okunur RequestSeed gönderir. 2 hatalı key sonrası ECU kilidini önlemek için gönderim otomatik durdurulur.</pre>
+  </div>
+
+  <div class="test-block" style="border-color:#00e5ff"><div class="title" style="color:#00e5ff">4. 📡 PASİF CAN SNIFFER (SEED-KEY YAKALAYICI) &amp; 🧠 SEYFİ AKILLI YORUM</div>
+   <div class="module-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+    <div>
+     <label class="title">CAN ID Filtresi (Opsiyonel HEX, ör. 760,768)</label>
+     <input class="module-field" id="abs_sniff_filter" placeholder="Boş = Tüm CAN trafiği">
+     <div class="module-actions">
+      <button class="btn test-btn" style="border-color:#00ff00;color:#00ff00" onclick="absStartSniff()">▶ CAN DİNLEMEYİ BAŞLAT</button>
+      <button class="btn test-btn" onclick="absStopSniff()">⏹ DURDUR &amp; PROFİL ÇIKAR</button>
+      <button class="btn test-btn" style="border-color:#00e5ff;color:#00e5ff" onclick="window.open('/report/latest','_blank')">📄 SERVİS RAPORU</button>
+     </div>
+     <pre id="abs_sniff_out" style="min-height:60px;max-height:180px;overflow:auto">Orijinal cihaz bağlıyken pasif dinlemede 27/67 Seed-Key çiftleri otomatik yakalanır.</pre>
+    </div>
+    <div>
+     <label class="title">Seyfi Usta Akıllı ABS / Motor Teşhis Sorusu</label>
+     <input class="module-field" id="abs_ai_q" placeholder="Örn: C0031 ve U0121 geldi ne ölçeyim? / NRC 0x37 nedir?" onkeydown="if(event.key==='Enter')absAskAi()">
+     <div class="module-actions">
+      <button class="btn test-btn" style="border-color:#00e5ff;color:#00e5ff" onclick="absAskAi()">🧠 SEYFİ USTA'YA SOR</button>
+      <button class="btn test-btn" style="border-color:#ffaa00;color:#ffaa00" onclick="document.getElementById('abs_ai_q').value='Mevcut motor ve ABS verilerini kök neden analiz et';absAskAi()">⚡ KÖK NEDEN ANALİZİ</button>
+     </div>
+     <pre id="abs_ai_out" style="min-height:60px;max-height:180px;overflow:auto;color:#00e5ff">-</pre>
+    </div>
+   </div>
   </div>
  </div>
 </div>
@@ -979,6 +1039,28 @@ function gkConnect(){document.getElementById('gk_conn_out').innerText='Bağlanı
 socket.on('gkbus_result',d=>{var el=document.getElementById('gk_conn_out');if(el)el.innerText=(d.ok?'✅ ':'❌ ')+d.msg});socket.on('gkbus_test_result',d=>{var el=document.getElementById('gk_test_out');if(el)el.innerText=(d.ok?'✅ ':'❌ ')+d.msg});socket.on('gkbus_d07_result',d=>{var el=document.getElementById('gk_d07_out');if(el)el.innerText=d.ok?('Pulse: '+d.data):('❌ '+d.msg)});
 function aracSec(){var data={marka:document.getElementById('sel_marka').value,model:document.getElementById('sel_model').value,yil:parseInt(document.getElementById('sel_yil').value),konnektor:document.getElementById('sel_konnektor').value,manuel_model:document.getElementById('sel_model_manual').value};document.getElementById('arac_sonuc').style.display='block';document.getElementById('arac_sonuc_text').innerText='Yapılandırma hesaplanıyor...';socket.emit('arac_sec',data)}
 socket.on('arac_sec_result',function(d){var sonucText=document.getElementById('arac_sonuc_text');if(d.ok){sonucText.innerText=d.msg;sonucText.style.color='#00ff00'}else{sonucText.innerText='HATA: '+d.msg;sonucText.style.color='#ff5252'}});
+async function absApi(url,body){const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{method:'GET'});return await r.json();}
+function absTrTypeChange(){const t=document.getElementById('abs_tr_type').value;const inp=document.getElementById('abs_tr_target');if(t==='viecar_wifi')inp.value='192.168.0.10:35000';else if(t==='j2534')inp.value='';else if(t==='elm_serial')inp.value='COM3';else inp.value='PCAN_USBBUS1';}
+async function absDiscoverAdapters(){document.getElementById('abs_tr_out').innerText='J2534, Viecar Wi-Fi ve USB portları taranıyor...';const d=await absApi('/api/transports/discover');const sel=document.getElementById('abs_tr_j2534_list');sel.innerHTML='<option value="">-- Keşfedilen J2534 / Adaptör --</option>';(d.j2534_devices||[]).forEach(x=>{const o=document.createElement('option');o.value=x.dll_path;o.textContent='J2534: '+x.name+' ['+x.arch+']';sel.appendChild(o)});document.getElementById('abs_tr_out').innerText=JSON.stringify({j2534:d.j2534_devices||[],adaylar:d.candidates||[]},null,2);}
+async function absConnectTransport(){const t=document.getElementById('abs_tr_type').value;const v=document.getElementById('abs_tr_target').value.trim();const body={transport_type:t};if(t==='viecar_wifi')body.target=v||'192.168.0.10:35000';else if(t==='j2534'){body.dll_path=v;body.bitrate=500000;}else if(t==='elm_serial'){body.port=v;body.baudrate=115200;}else{body.interface='pcan';body.channel=v||'PCAN_USBBUS1';body.bitrate=500000;}document.getElementById('abs_tr_out').innerText='Bağlanılıyor...';const r=await absApi('/api/transports/connect',body);document.getElementById('abs_tr_out').innerText=JSON.stringify(r,null,2);document.getElementById('abs_conn_state').innerText=r.ok?('BAĞLI ('+t.toUpperCase()+')'):'HATA';document.getElementById('abs_conn_state').style.color=r.ok?'#00ff00':'#ff5252';showToast(r.message||(r.ok?'Bağlandı':'Hata'));}
+async function absDisconnectTransport(){const r=await absApi('/api/transports/disconnect',{});document.getElementById('abs_tr_out').innerText=r.message;document.getElementById('abs_conn_state').innerText='Bağlı değil';document.getElementById('abs_conn_state').style.color='#eaf3ff';}
+async function absDiscoverModules(full){document.getElementById('abs_mod_out').innerText=full?'Geniş CAN aralığı taranıyor (0x700-0x7E7)...':'Bilinen ABS CAN adresleri taranıyor...';const r=await absApi('/api/abs/discover',{brand:document.getElementById('abs_brand').value,bitrate:500000,include_full_range:full});document.getElementById('abs_mod_out').innerText=r.message+'\n'+JSON.stringify(r.modules||[],null,2);if(r.modules&&r.modules.length){const m=r.modules[0];document.getElementById('abs_tx').value=m.address.tx_id.replace('0x','');document.getElementById('abs_rx').value=m.address.rx_id.replace('0x','');document.getElementById('abs_ecu_id').innerText=m.vendor+' ('+m.address.tx_id+')';}showToast(r.message);}
+async function absConnectModule(){const r=await absApi('/api/abs/connect',{tx_id:document.getElementById('abs_tx').value,rx_id:document.getElementById('abs_rx').value,bitrate:500000});document.getElementById('abs_mod_out').innerText=JSON.stringify(r,null,2);if(r.ok&&r.profile){document.getElementById('abs_conn_state').innerText='ABS ONLINE ('+r.profile.address.tx_id+')';document.getElementById('abs_conn_state').style.color='#00ff00';document.getElementById('abs_ecu_id').innerText=r.profile.vendor;document.getElementById('abs_badge').innerText='ABS BAĞLI · '+r.profile.session;}showToast(r.message);}
+async function absReadDtcs(){const r=await absApi('/api/abs/dtcs/read',{});document.getElementById('abs_mod_out').innerText=r.message+'\n'+JSON.stringify(r.dtcs||[],null,2);showToast(r.message);}
+async function absClearDtcs(){if(!confirm('Kontak AÇIK, motor KAPALI mı? ABS arızaları 0x14 ile silinip yeniden okunacak.'))return;const r=await absApi('/api/abs/dtcs/clear',{});document.getElementById('abs_mod_out').innerText=JSON.stringify(r,null,2);showToast(r.message);}
+async function absLoadProviders(){const r=await absApi('/api/abs/seedkey/providers');const sel=document.getElementById('abs_key_prov');sel.innerHTML='';(r.providers||[]).forEach(p=>{const o=document.createElement('option');o.value=p.id;o.textContent=p.name;sel.appendChild(o)});absProvChange();}
+function absProvChange(){const v=document.getElementById('abs_key_prov').value;document.getElementById('abs_manual_box').style.display=v==='manual'?'block':'none';document.getElementById('abs_dll_box').style.display=v==='dll'?'block':'none';}
+function absRenderGuard(g){if(!g)return;document.getElementById('abs_guard_hint').innerText=g.reason+' ('+g.failed_attempts+'/'+g.max_consecutive_failures+' hata)';}
+async function absScanLevels(){document.getElementById('abs_sec_out').innerText='Güvenli seviye taraması çalışıyor (yalnızca RequestSeed)...';const r=await absApi('/api/abs/seedkey/scan_levels',{});document.getElementById('abs_sec_out').innerText=JSON.stringify(r,null,2);absRenderGuard(r.lockout_guard);if(r.supported_levels&&r.supported_levels.length){document.getElementById('abs_seed_hex').value=r.supported_levels[0].seed_hex;document.getElementById('abs_sec_lvl').value=String(r.supported_levels[0].level_int);}showToast(r.message);}
+async function absRequestSeed(){const r=await absApi('/api/abs/seedkey/request_seed',{level:parseInt(document.getElementById('abs_sec_lvl').value),session_type:parseInt(document.getElementById('abs_sec_sess').value)});document.getElementById('abs_sec_out').innerText=JSON.stringify(r,null,2);absRenderGuard(r.lockout_guard);if(r.ok)document.getElementById('abs_seed_hex').value=r.seed_hex||'00 00';showToast(r.message);}
+async function absSendKey(fresh){const r=await absApi('/api/abs/seedkey/unlock',{level:parseInt(document.getElementById('abs_sec_lvl').value),provider_id:document.getElementById('abs_key_prov').value,seed_hex:document.getElementById('abs_seed_hex').value,manual_key_hex:document.getElementById('abs_key_hex').value,dll_path:document.getElementById('abs_dll_path').value,request_fresh_seed:fresh});document.getElementById('abs_sec_out').innerText=JSON.stringify(r,null,2);absRenderGuard(r.lockout_guard);if(r.ok){document.getElementById('abs_protocol').innerText='🔓 AÇILDI ('+r.level+')';document.getElementById('abs_protocol').style.color='#00ff00';}showToast(r.message);}
+async function absResetGuard(){const r=await absApi('/api/abs/seedkey/reset_guard',{});absRenderGuard(r.lockout_guard);showToast('Lockout koruması sıfırlandı.');}
+async function absStartSniff(){const raw=document.getElementById('abs_sniff_filter').value.trim();const f=raw?raw.split(',').map(x=>parseInt(x.trim(),16)).filter(n=>!isNaN(n)):[];document.getElementById('abs_sniff_out').innerText='Pasif CAN dinleniyor...\n';const r=await absApi('/api/sniffer/start',{bitrate:500000,filter_ids:f});showToast(r.message);}
+async function absStopSniff(){const r=await absApi('/api/sniffer/stop',{});document.getElementById('abs_sniff_out').innerText=JSON.stringify(r.profile||r,null,2);showToast(r.message);}
+socket.on('sniffer_uds',ev=>{const el=document.getElementById('abs_sniff_out');if(el)el.innerText='['+ev.can_id+'] '+ev.summary+'\n'+el.innerText.slice(0,6000);});
+socket.on('sniffer_seed_key',p=>{showToast('🔑 Seed-Key yakalandı: '+p.tx_id+'→'+p.rx_id+' Lv '+p.level);});
+async function absAskAi(){const q=document.getElementById('abs_ai_q').value.trim();if(!q)return;document.getElementById('abs_ai_out').innerText='Seyfi Usta analiz ediyor...';const r=await absApi('/api/ai/ask',{question:q});document.getElementById('abs_ai_out').innerText=r.answer||'Yanıt üretilemedi.';}
+absLoadProviders();
 </script></body></html>
 """
 
@@ -1202,9 +1284,22 @@ def view_logs():
         with open(LOG_FILE, "r", encoding="utf-8") as f: return f"<pre style='color:black; background:white; padding:20px;'>{f.read()}</pre>"
     return "Log yok."
 
-def run_flask(): socketio.run(app, host='0.0.0.0', port=5000, allow_unsafe_werkzeug=True)
 @app.route('/')
-def index_page(): return render_template_string(HTML_CODE)
+def index_page():
+    return render_template_string(HTML_CODE)
+
+PRO_CONTROLLER = None
+try:
+    from motodiag.web import MotoDiagController, register_web_routes
+    PRO_CONTROLLER = MotoDiagController(
+        speak_callback=lambda phrase: safe_speak(phrase),
+        log_callback=write_log,
+    )
+    register_web_routes(app, socketio, PRO_CONTROLLER)
+except Exception as _pro_exc:
+    print("MOTO DIAG PRO v2 modülü yüklenemedi:", _pro_exc)
+
+def run_flask(): socketio.run(app, host='0.0.0.0', port=5000, allow_unsafe_werkzeug=True)
 
 # ==================== SEYFI USTA YEREL SES SISTEMI ====================
 # TTS + Vosk ASR ayrı, tamamen yerel modellerle çalışır.
@@ -1399,12 +1494,31 @@ class App:
         elif "test yap" in normalized or "testleri ac" in normalized:
             safe_speak("Test ve servis ekranını açıyorum.")
             webbrowser.open("http://localhost:5000")
+        elif any(x in normalized for x in ("abs tara", "abs modulunu tara", "abs arizalari oku")):
+            safe_speak("ABS kontrol ünitesi taraması için Pro kokpit ekranını açıyorum.")
+            webbrowser.open("http://localhost:5000")
+            if PRO_CONTROLLER is not None and PRO_CONTROLLER.transport and PRO_CONTROLLER.transport.is_connected():
+                threading.Thread(target=lambda: PRO_CONTROLLER.discover_abs(), daemon=True).start()
+        elif any(x in normalized for x in ("abs key al", "seed al")):
+            safe_speak("ABS güvenlik erişimi Seed-Key laboratuvarını açıyorum.")
+            webbrowser.open("http://localhost:5000")
+            if PRO_CONTROLLER is not None and PRO_CONTROLLER.abs_engine is not None:
+                threading.Thread(target=lambda: PRO_CONTROLLER.request_abs_seed(0x01), daemon=True).start()
+        elif "j2534" in normalized or "can dinle" in normalized:
+            safe_speak("J2534 ve pasif CAN analiz ekranını açıyorum.")
+            webbrowser.open("http://localhost:5000")
         elif "durumu soyle" in normalized or "seyfi" == normalized or "seyfi usta" == normalized:
-            if _get_mode() == "real":
-                safe_speak("ECU bağlantısı aktif. Canlı veri akışını izliyorum.")
+            if _get_mode() == "real" or (PRO_CONTROLLER is not None and PRO_CONTROLLER.transport and PRO_CONTROLLER.transport.is_connected()):
+                safe_speak("ECU bağlantısı aktif. Motor ve ABS teşhis sistemleri hazır.")
             else:
                 safe_speak("Teşhis sistemi hazır, ancak ECU bağlantısı henüz doğrulanmadı.")
         else:
+            if PRO_CONTROLLER is not None:
+                ans = PRO_CONTROLLER.ask_ai(raw).get("answer", "")
+                if ans:
+                    self.log("SEYFİ USTA: " + ans[:400])
+                    safe_speak(ans[:280])
+                    return
             safe_speak("Komutu tam anlayamadım. Yardım veya komutlar diyerek kullanabileceğiniz komutları dinleyebilirsiniz.")
 
     def _check_ai_then_scan(self):

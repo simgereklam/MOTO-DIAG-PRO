@@ -1,0 +1,132 @@
+{
+  "version": "2.0.0",
+  "dtcs": {
+    "P0030": {"title": "Oksijen sensörü ısıtıcı devresi (B1S1)", "system": "engine", "causes": ["O2 sensörü ısıtıcı rezistansı açık devre", "Isıtıcı besleme/sigorta kesintisi", "Egzoz soketinde ısı/nem kaynaklı oksitlenme"], "checks": ["Kontak kapalıyken O2 ısıtıcı pin direncini servis değerine göre ölçün", "Kontak açıkken ısıtıcı besleme 12V hattını doğrulayın", "ECU kontrol hattı sürekliliğini kontrol edin"]},
+    "P0103": {"title": "MAF sensörü yüksek giriş sinyali", "system": "engine", "causes": ["Sinyal hattında beslemeye kısa devre", "MAF soket pin temassızlığı veya oksitlenme", "Sensör şasesi kopuk"], "checks": ["Önce bu motosikletin MAF sensörü kullanıp kullanmadığını şemadan doğrulayın", "MAF besleme, şase ve sinyal voltajını ölçün"]},
+    "P0104": {"title": "MAF devresinde aralıklı / kesintili sinyal", "system": "engine", "causes": ["Titreşimle kopan soket/kablo temassızlığı", "Sensör besleme/şase kesintisi", "Hava filtresi kutusu gevşekliği"], "checks": ["Kablo demetini oynatarak canlı veride kesinti arayın", "Soket pin sıkılığını ve emiş kanalını kontrol edin"]},
+    "P0107": {"title": "MAP sensörü düşük giriş sinyali", "system": "engine", "causes": ["MAP sinyal hattında şaseye kısa devre", "5V referans beslemesi eksik", "MAP sensörü arızalı"], "checks": ["Kontak açık motor stopta MAP değerinin ~95-101 kPa olduğunu kontrol edin", "5V referans ve şase pinlerini ölçün"]},
+    "P0108": {"title": "MAP sensörü yüksek giriş sinyali", "system": "engine", "causes": ["MAP sensörü şasesi kopuk", "Sinyal hattında 5V beslemeye kısa devre", "MAP sensörü arızalı"], "checks": ["Sensör şase hattının akü eksisine direncini ölçün", "Soket pinlerini ve sinyal voltajını kontrol edin"]},
+    "P0112": {"title": "Emme havası sıcaklık sensörü (IAT) düşük giriş", "system": "engine", "causes": ["IAT sinyal kablosu şaseye kısa devre", "IAT sensörü kısa devre"], "checks": ["Soğuk motorda IAT ve ECT değerlerini karşılaştırın", "Sensör soketi çıkarılınca değerin değiştiğini doğrulayın"]},
+    "P0113": {"title": "Emme havası sıcaklık sensörü (IAT) yüksek giriş", "system": "engine", "causes": ["IAT soketi takılı değil veya kopuk", "Kablo tesisatında açık devre", "Sensör direnci sonsuz"], "checks": ["Hava filtresi kutusundaki IAT soketini kontrol edin", "Sensör direncini ortam sıcaklığı tablosuna göre ölçün"]},
+    "P0117": {"title": "Motor soğutma suyu sıcaklığı (ECT) düşük giriş", "system": "engine", "causes": ["ECT sinyal hattı şaseye kısa devre", "ECT müşürü dahili kısa devre"], "checks": ["Soğuk motorda ECT değerinin ortam sıcaklığına yakın olduğunu kontrol edin", "Kablo demetinde sürtünme/şase teması arayın"]},
+    "P0118": {"title": "Motor soğutma suyu sıcaklığı (ECT) yüksek giriş", "system": "engine", "causes": ["ECT soketi çıkmış veya oksitli", "Sinyal/şase kablosu kopuk", "ECT sensörü açık devre"], "checks": ["ECT soketini ve pinlerini inceleyin", "Sensör direncini soğuk ve sıcak motorda ölçün"]},
+    "P0122": {"title": "Gaz kelebeği konum sensörü (TPS) düşük giriş", "system": "engine", "causes": ["5V referans beslemesi yok", "TPS sinyal hattı şaseye kısa devre", "TPS sensörü aşınmış"], "checks": ["Kontak açık motor stopta gazı 0→%100 yavaşça açıp lineerliği izleyin", "TPS 5V besleme ve şase pinlerini ölçün"]},
+    "P0123": {"title": "Gaz kelebeği konum sensörü (TPS) yüksek giriş", "system": "engine", "causes": ["TPS şase hattı kopuk", "Sinyal hattı 5V'a kısa devre", "TPS sensörü arızalı"], "checks": ["TPS şase sürekliliğini ölçün", "Gaz kapalı/tam açık voltajlarını servis verisiyle karşılaştırın"]},
+    "P0130": {"title": "Oksijen sensörü devresi (B1S1)", "system": "engine", "causes": ["O2 sensörü yaşlanması", "Egzoz manifoldu kaçağı", "Kablo/soket temassızlığı"], "checks": ["Sıcak motor rölantide O2 voltajının 0.1V-0.9V arası salındığını izleyin", "Egzoz bağlantı contalarında kaçak arayın"]},
+    "P0133": {"title": "Oksijen sensörü yavaş tepki", "system": "engine", "causes": ["O2 sensörü kurum/yağ kirlenmesi", "Egzoz kaçağı", "Zayıf ısıtıcı performansı"], "checks": ["O2 canlı grafiğinde salınım hızını kontrol edin", "Isıtıcı direncini ve egzoz sızdırmazlığını doğrulayın"]},
+    "P0171": {"title": "Yakıt sistemi çok fakir (Bank 1)", "system": "engine", "causes": ["Emme boğazı / vakum hortumu hava kaçağı", "Düşük yakıt pompası basıncı veya tıkalı yakıt filtresi", "Kısmi tıkalı enjektör", "Egzoz O2 öncesi kaçak"], "checks": ["STFT ve LTFT değerlerini rölanti ve 3000 RPM'de karşılaştırın (devirle düşüyorsa vakum kaçağı, artıyorsa yakıt beslemesi)", "Yakıt hattı basıncını ölçün", "Emme boğazı çatlak ve kelepçelerini inceleyin"]},
+    "P0172": {"title": "Yakıt sistemi çok zengin (Bank 1)", "system": "engine", "causes": ["Sızdıran enjektör", "Yüksek yakıt basıncı regülatörü", "Tıkalı hava filtresi", "Yanlış düşük gösteren ECT sensörü"], "checks": ["Hava filtresini ve ECT değerini kontrol edin", "STFT/LTFT negatif değerlerini inceleyin", "Yakıt basıncı tutma testi yapın"]},
+    "P0201": {"title": "Enjektör 1 devresi arızası", "system": "engine", "causes": ["Enjektör bobini açık/kısa devre", "Soket temassızlığı", "ECU sürücü/kablo arızası"], "checks": ["Kontak kapalıyken enjektör bobin direncini ölçün (genelde 10-14 Ohm, modele göre teyit edin)", "Kontak açıkken besleme 12V hattını kontrol edin"]},
+    "P0230": {"title": "Yakıt pompası birincil devresi", "system": "engine", "causes": ["Yakıt pompası rölesi arızası", "Depo altı pompa soketinde yanma/oksitlenme", "Sigorta veya pompa motoru arızası"], "checks": ["Kontak açıldığında 2-3 sn pompa sesini ve röle beslemesini kontrol edin", "Pompa sigortası ve şase noktasını ölçün"]},
+    "P0300": {"title": "Rastgele / çoklu silindir ateşleme teklemesi", "system": "engine", "causes": ["Buji aşınması veya yanlış tırnak aralığı", "Ateşleme bobini / buji piposu kaçağı", "Yakıt basıncı / enjektör düzensizliği", "Düşük silindir kompresyonu / supap ayarı"], "checks": ["Buji rengini ve tırnak aralığını inceleyin", "Bobin birincil/ikincil dirençlerini ölçün", "Supap boşluğu ve kompresyon testi yapın"]},
+    "P0301": {"title": "1. silindir ateşleme teklemesi", "system": "engine", "causes": ["1. silindir buji/bobin arızası", "1. silindir enjektör sorunu", "Mekanik kompresyon düşüklüğü"], "checks": ["Buji ve bobini kontrol edin (çok silindirliyse çapraz değiştirip kodun taşınıp taşınmadığına bakın)", "Kompresyon ve enjektör akışını doğrulayın"]},
+    "P0302": {"title": "2. silindir ateşleme teklemesi", "system": "engine", "causes": ["2. silindir buji/bobin arızası", "2. silindir enjektör sorunu", "Kompresyon düşüklüğü"], "checks": ["2. silindir buji/bobin/enjektör kontrolü yapın"]},
+    "P0335": {"title": "Krank mili konum sensörü (CKP) A devresi", "system": "engine", "causes": ["CKP sensörü / pulsar bobin arızası", "Krank sensörü kablo/soket hasarı", "Volan dişlisi hasarı veya metal talaş birikimi"], "checks": ["Marş sırasında canlı RPM okunup okunmadığına bakın", "CKP direncini soğuk ve sıcak motorda ölçün", "Soket ve kablo sürekliliğini kontrol edin"]},
+    "P0340": {"title": "Eksantrik mili konum sensörü (CMP) devresi", "system": "engine", "causes": ["CMP sensörü arızası", "Eksantrik zinciri sentesi kayık", "Kablo/soket temassızlığı"], "checks": ["CMP soketi ve sinyal hattını ölçün", "Mekanik senteyi kontrol edin"]},
+    "P0351": {"title": "Ateşleme bobini A birincil/ikincil devresi", "system": "engine", "causes": ["Ateşleme bobini kısa/açık devre", "Bobin soketi gevşek", "ECU ateşleme sürücü hattı hasarlı"], "checks": ["Bobin birincil ve ikincil dirençlerini ölçün", "Kontak açık 12V beslemesini doğrulayın"]},
+    "P0352": {"title": "Ateşleme bobini B birincil/ikincil devresi", "system": "engine", "causes": ["2. bobin arızası", "Soket/kablo sorunu"], "checks": ["Bobin B direnç ve besleme ölçümü yapın"]},
+    "P0500": {"title": "Araç hız sensörü (VSS) devresi", "system": "engine", "causes": ["Hız sensörü arızası", "ABS modülü üzerinden hız sinyali gelmiyor", "Sensör kablosu kopuk"], "checks": ["Arka/ön tekerlek hız sensörlerini ve ABS hata kodlarını kontrol edin"]},
+    "P0511": {"title": "Rölanti hava kontrol (ISC/IAC) devresi", "system": "engine", "causes": ["ISC valfi kurum/kir nedeniyle sıkışmış", "ISC adım motoru bobini arızalı", "Kablo/soket temassızlığı"], "checks": ["Gaz kelebeği ve rölanti hava kanalını temizleyin", "ISC bobin dirençlerini ölçün"]},
+    "P0560": {"title": "Sistem gerilimi arızası", "system": "engine", "causes": ["Zayıf akü veya gevşek kutup başı", "Regülatör/konjektör arızası", "Stator sargı yanığı", "Ana şase oksitlenmesi"], "checks": ["Kontak kapalı, marş anı, rölanti ve 3500 RPM akü voltajlarını ölçün", "Stator AC faz çıkışlarını ve diyot/konjektörü test edin"]},
+    "P0562": {"title": "Sistem gerilimi düşük", "system": "engine", "causes": ["Akü bitik veya şarj tutmuyor", "Stator/konjektör şarj etmiyor", "Yüksek dirençli şase/besleme kablosu"], "checks": ["Motor çalışırken akü voltajının 13.8-14.5V arasında olduğunu doğrulayın", "Stator ve konjektör soketlerinde yanık arayın"]},
+    "P0563": {"title": "Sistem gerilimi yüksek", "system": "engine", "causes": ["Konjektör/regülatör aşırı voltaj geçiriyor", "Akü bağlantısı gevşek/kesintili"], "checks": ["Motoru yüksek devirde çalıştırmayın; konjektör çıkış voltajını 3000 RPM'de ölçün (>15V ise regülatör arızalı)"]},
+    "P2135": {"title": "Gaz kelebeği konum sensörleri A-B korelasyon hatası", "system": "engine", "causes": ["Ride-by-Wire TPS A veya B kanalı sapmış", "5V referans/şase dalgalanması", "Elektronik gaz gövdesi kirli/sıkışmış"], "checks": ["TPS A ve B canlı voltajlarını aynı anda izleyin", "Soket pinlerini ve kelebek hareketini kontrol edin"]},
+
+    "C0031": {"title": "ABS Ön Sol / Ön Tekerlek Hız Sensörü Devresi", "system": "abs", "causes": ["Ön tekerlek hız sensörü kablosu ezilmiş veya kopuk", "Sensör ile okuyucu halka (tone ring) arası mesafe bozuk", "Okuyucu halka eğilmiş, kırılmış veya metal talaşı toplamış", "Sensör iç bobini/Hall elemanı arızalı"], "checks": ["Ön sensör ile ABS disk halkası arasındaki hava aralığını ölçün (genelde 0.5-1.5 mm, modele göre teyit edin)", "Ön maşa boyunca kablo bükülme/ezilme hasarı arayın", "Ön tekerleği elle döndürürken ABS canlı verisinde hız okumasını izleyin"]},
+    "C0032": {"title": "ABS Ön Tekerlek Hız Sensörü Besleme / Kısa Devre", "system": "abs", "causes": ["Ön hız sensörü besleme hattında kısa devre", "ABS soketinde su/oksitlenme", "Hatalı sensör polaritesi"], "checks": ["ABS ana soketini çıkarıp su/oksitlenme kontrolü yapın", "Sensör hattında şaseye ve 12V'a kısa devre ölçümü yapın"]},
+    "C0034": {"title": "ABS Ön Sağ / Ön Tekerlek Hız Sensörü Sinyal Hatası", "system": "abs", "causes": ["Ön tekerlek okuyucu halkası yamuk/eksik diş", "Lastik ebadı standart dışı", "Sensör gevşek montaj"], "checks": ["Okuyucu halka dişlerini tek tek inceleyin", "Ön ve arka lastik ölçülerinin fabrika standardında olduğunu doğrulayın"]},
+    "C0035": {"title": "ABS Ön Tekerlek Hız Sensörü Sinyal Kaybı / Aralık Dışı", "system": "abs", "causes": ["Ön hız sensörü mesafe fazlası", "Tekerlek rulmanı boşluğu nedeniyle halka yalpalaması", "Kablo kopukluğu"], "checks": ["Ön tekerlek rulman boşluğunu kontrol edin", "Sensör hava aralığını ve kablo sürekliliğini ölçün"]},
+    "C0037": {"title": "ABS Arka Sol / Arka Tekerlek Hız Sensörü Devresi", "system": "abs", "causes": ["Arka hız sensörü kablosu salıncak/zincir teması ile hasarlı", "Arka okuyucu halka kirli/yamuk", "Sensör arızalı"], "checks": ["Arka salıncak boyunca kablo güzergâhını ve egzoz ısı hasarını kontrol edin", "Arka tekerleği sehpada çevirerek canlı hız sinyali okuyun"]},
+    "C0040": {"title": "ABS Arka Tekerlek Hız Sensörü Sinyal / Performans Hatası", "system": "abs", "causes": ["Arka okuyucu halka hasarlı", "Lastik değişimi sonrası yanlış takılan sensör/burç", "Sensör kablosu kesintili"], "checks": ["Arka tekerlek burçlarını ve sensör hava aralığını doğrulayın", "Ön ve arka tekerlek hızlarını sürüş/sehpa testinde karşılaştırın"]},
+    "C0045": {"title": "ABS Arka Tekerlek Hız Sensörü Kısa/Açık Devre", "system": "abs", "causes": ["Arka sensör soketi gevşek veya oksitli", "Kablo kırığı", "Arka hız sensörü arızalı"], "checks": ["Arka sensör soketinden ABS ünitesine kadar kablo sürekliliğini ölçün"]},
+    "C0020": {"title": "ABS Hidrolik Pompa Motoru Kontrol Devresi", "system": "abs", "causes": ["ABS pompa motoru güç sigortası (20A-30A) atmış", "ABS ana şase bağlantısı zayıf", "Pompa motoru kömürleri sıkışmış veya iç arıza (nemli/eski hidrolik sıvısı nedeniyle)", "ABS ECU dahili pompa sürücü rölesi arızası"], "checks": ["ABS pompa yüksek akım sigortasını ve ana besleme/şase voltajını yük altında ölçün", "Fren hidroliği rengini ve su oranını kontrol edin", "Güvenlik kilidi açıldıktan sonra yalnızca doğrulanmış profille pompa testini yapın"]},
+    "C0010": {"title": "ABS Ön Giriş (Inlet) Solenoid Valfi Devresi", "system": "abs", "causes": ["ABS valf güç sigortası (10A-15A) atmış", "ABS ünitesi dahili solenoid bobini veya sürücü arızası", "Düşük akü voltajı"], "checks": ["ABS solenoid besleme sigortasını ve soket besleme pinlerini ölçün", "Akü voltajını doğrulayın; arıza kalıcıysa hidrolik modülatör kontrol edilmeli"]},
+    "C0011": {"title": "ABS Ön Çıkış (Outlet) Solenoid Valfi Devresi", "system": "abs", "causes": ["ABS solenoid besleme sorunu", "Dahili çıkış valfi sıkışması/bobin arızası"], "checks": ["ABS besleme/şase voltajlarını ve sigortaları kontrol edin", "Hidrolik sistemde hava/kirlenme kontrolü yapın"]},
+    "C0014": {"title": "ABS Arka Giriş (Inlet) Solenoid Valfi Devresi", "system": "abs", "causes": ["ABS valf besleme sigortası veya şase kaybı", "Arka giriş solenoid arızası"], "checks": ["ABS güç ve şase hatlarını ölçün"]},
+    "C0015": {"title": "ABS Arka Çıkış (Outlet) Solenoid Valfi Devresi", "system": "abs", "causes": ["ABS solenoid besleme kesintisi", "Arka çıkış solenoid arızası"], "checks": ["ABS besleme, sigorta ve soket pinlerini kontrol edin"]},
+    "C0044": {"title": "ABS Fren Basıncı Sensörü A Arızası", "system": "abs", "causes": ["Fren sisteminde hava olması", "Dahili basınç sensörü sapması", "Fren müşürü basılı kalmış"], "checks": ["Fren kolu/pedalı serbestken fren lambasının yanmadığını doğrulayın", "Fren hidroliği hava alma (bleed) prosedürünü uygulayın"]},
+    "C0051": {"title": "Direksiyon / IMU Yatış Açısı Sensörü Hatası", "system": "abs", "causes": ["IMU soketi veya montaj gevşekliği", "Kalibrasyon kaybı", "CAN iletişim kesintisi"], "checks": ["IMU sabitleme vidalarını ve soketini kontrol edin", "Düz zeminde IMU kalibrasyon durumunu inceleyin"]},
+    "C0061": {"title": "Yanal İvme Sensörü (IMU) Arızası", "system": "abs", "causes": ["IMU montaj yönü hatalı", "IMU besleme/CAN hattı sorunu", "IMU modülü arızalı"], "checks": ["IMU montaj açısını ve CAN hattı direncini kontrol edin"]},
+    "C0072": {"title": "Fren Lambası Anahtarı (Müşür) Korelasyon Hatası", "system": "abs", "causes": ["Ön veya arka fren müşürü takılı kalmış", "LED stop lambası yük direnci uyumsuzluğu", "Fren müşürü kablosu kopuk"], "checks": ["Ön fren kolu ve arka fren pedalına basıldığında müşür sinyalinin değiştiğini kontrol edin", "Stop lambası ampul/LED bağlantısını inceleyin"]},
+    "C0520": {"title": "Çok Eksenli IMU (Atalet Ölçüm Ünitesi) Arızası", "system": "abs", "causes": ["IMU sensörü besleme/CAN hatası", "Darbe veya gevşek montaj"], "checks": ["IMU soketini, beslemesini ve CAN iletişimini kontrol edin"]},
+    "C1000": {"title": "ABS / Şasi Kontrol Ünitesi Dahili Arıza", "system": "abs", "causes": ["ABS ECU dahili bellek/işlemci hatası", "Aşırı şarj voltajı (>16V) hasarı", "Soket su alması"], "checks": ["Şarj voltajını ölçün (konjektör arızası ABS beynini kilitleyebilir)", "ABS soketini nem ve korozyona karşı inceleyin"]},
+    "C1100": {"title": "ABS Pompa Motoru / Röle Devresi Arızası", "system": "abs", "causes": ["ABS pompa sigortası", "Pompa rölesi veya motor sıkışması"], "checks": ["ABS 20A/30A sigorta ve besleme hattını ölçün"]},
+    "C1200": {"title": "ABS Sistem Voltajı Düşük / Yüksek", "system": "abs", "causes": ["Zayıf akü veya şarj sistemi arızası", "ABS güç hattında voltaj düşümü"], "checks": ["Kontak açık ve motor çalışırken ABS besleme voltajını ölçün"]},
+
+    "U0100": {"title": "Motor Kontrol Ünitesi (ECM) ile CAN İletişim Kaybı", "system": "network", "causes": ["CAN-H / CAN-L hattında kopukluk veya kısa devre", "ECM besleme/sigorta kesintisi", "120 Ohm sonlandırma direnci sorunu"], "checks": ["Kontak kapalı akü sökülüyken CAN-H ile CAN-L arası direnci ölçün (sağlıklı hatta ~60 Ohm)", "ECM ana rölesi ve sigortalarını kontrol edin"]},
+    "U0121": {"title": "ABS Kontrol Modülü ile CAN İletişim Kaybı", "system": "network", "causes": ["ABS sigortası atmış veya soket tam oturmamış", "ABS CAN-H / CAN-L hattı kopuk", "ABS beyni besleme/şase kaybı"], "checks": ["ABS ana besleme (kontak + sürekli 12V) ve şase pinlerini soket arkasından ölçün", "CAN-H/CAN-L direncini (60 Ohm) ve şaseye kısa devreyi kontrol edin"]},
+    "U0125": {"title": "IMU (Atalet Ölçüm Ünitesi) ile İletişim Kaybı", "system": "network", "causes": ["IMU soketi veya CAN hattı kopuk", "IMU besleme sigortası atmış"], "checks": ["IMU güç, şase ve CAN hattını kontrol edin"]},
+    "U0155": {"title": "Gösterge Paneli (Meter) ile İletişim Kaybı", "system": "network", "causes": ["Gösterge soketinde gevşeklik/oksitlenme", "CAN hattı sorunu"], "checks": ["Gösterge soketi ve sigortasını kontrol edin"]},
+
+    "11": {"title": "Yamaha ABS Ön Tekerlek Hız Sensörü", "system": "abs", "causes": ["Ön hız sensörü veya kablo hasarı", "Okuyucu halka boşluğu"], "checks": ["Ön sensör hava aralığı ve kablo sürekliliğini kontrol edin"]},
+    "12": {"title": "Yamaha ABS Arka Tekerlek Hız Sensörü / Krank", "system": "abs", "causes": ["Arka hız sensörü veya kablo hasarı (ABS kodunda)", "Krank sensörü (motor kodunda)"], "checks": ["Kodun ABS mi motor ECU'su mu olduğunu teyit edip ilgili sensörü ölçün"]},
+    "13": {"title": "Yamaha Emme Basınç Sensörü / Pulsar Bobin", "system": "engine", "causes": ["Sensör veya tesisat arızası"], "checks": ["Model servis tablosundan 13 kodunu doğrulayıp sensörü ölçün"]},
+    "14": {"title": "Yamaha Emme Basınç Hortumu / Krank Sinyali", "system": "engine", "causes": ["Vakum hortumu çıkık/tıkalı", "Sensör arızası"], "checks": ["MAP hortumlarını ve sensör beslemesini kontrol edin"]},
+    "15": {"title": "Yamaha TPS / Motor Sıcaklık Sensörü", "system": "engine", "causes": ["Sensör açık/kısa devre", "Soket temassızlığı"], "checks": ["Model servis tablosuna göre TPS/ECT voltajını ölçün"]},
+    "19": {"title": "Yamaha Yan Ayak Anahtarı / Akü Voltajı", "system": "engine", "causes": ["Yan ayak müşürü açık devre", "Akü/şarj bağlantısı"], "checks": ["Yan ayak anahtarı sürekliliğini ve akü voltajını ölçün"]},
+    "33": {"title": "Yamaha 1. Silindir Ateşleme Bobini", "system": "engine", "causes": ["Bobin arızası", "Kablo/soket"], "checks": ["1. silindir bobin direnci ve beslemesini ölçün"]},
+    "42": {"title": "Yamaha Hız Sensörü / Vites Anahtarı", "system": "abs", "causes": ["Arka hız sensörü sinyali yok", "ABS/hız sensörü kablosu"], "checks": ["Tekerlek hız sensörünü ve soketini kontrol edin"]},
+    "46": {"title": "Yamaha Şarj Voltajı Anormal", "system": "engine", "causes": ["Konjektör/regülatör veya stator arızası", "Zayıf akü"], "checks": ["Rölanti ve 4000 RPM şarj voltajını ölçün"]},
+    "61": {"title": "Yamaha ISC (Rölanti Hava Kontrol) Valfi", "system": "engine", "causes": ["ISC kirli/sıkışmış", "Kablo arızası"], "checks": ["Gaz kelebeği ve ISC valfini temizleyip ölçün"]},
+    "84": {"title": "Yamaha VVA (Değişken Supap Aktüatörü) Selenoidi", "system": "engine", "causes": ["VVA selenoid bobini veya soketi arızalı", "Düşük yağ basıncı / kirli yağ"], "checks": ["VVA soketi, bobin direnci ve motor yağ seviyesini kontrol edin"]}
+  },
+  "symptom_guides": [
+    {
+      "id": "abs_light_on",
+      "title": "ABS Arıza Lambası Sönmüyor / Yanıyor",
+      "keywords": ["abs", "lamba", "isik", "sonmuyor", "fren", "teker", "sensor", "pompa"],
+      "steps": [
+        "1) Önce motorun yürüyüş hızına (genelde 5-10 km/h) ulaştığında ışığın sönüp sönmediğini doğrulayın; kontak açıldığında ABS lambasının yanması normaldir.",
+        "2) ABS ECU Tarayıcı ile J2534 veya Viecar Wi-Fi üzerinden doğrudan ABS kontrol ünitesine bağlanıp 0x19 ReadDTCInformation ile gerçek ABS kodlarını okuyun.",
+        "3) Ön ve arka tekerlek hız sensörü hava aralıklarını (genelde 0.5-1.5 mm) ve okuyucu halkada eğilme/metal talaşı olup olmadığını gözle kontrol edin.",
+        "4) Akü/şarj voltajını ölçün: <11.5V veya >15.5V durumunda ABS ünitesi kendini güvenlik için devre dışı bırakır.",
+        "5) C0020/pompa veya valf kodu varsa önce 20A/30A ABS güç sigortalarını ve ana şaseyi yük altında ölçün."
+      ]
+    },
+    {
+      "id": "abs_seed_key_guide",
+      "title": "ABS SecurityAccess (0x27 Seed-Key) Alma ve Kilit Açma Rehberi",
+      "keywords": ["abs key", "seed", "key", "security", "27", "kilit", "unlock", "bleed", "hava alma", "kodlama", "nrc", "35", "36", "37"],
+      "steps": [
+        "1) Ön koşullar: Kontak AÇIK, motor KAPALI (0 RPM), araç HAREKETSİZ (0 km/h) ve akü voltajı 12.4V+ olmalıdır (gerekirse harici şarj cihazı bağlayın).",
+        "2) ABS ECU'ya bağlandıktan sonra Extended Diagnostic Session (0x10 03) açın ve TesterPresent (0x3E) canlı tutucunun aktif olduğundan emin olun.",
+        "3) 'Seviye Tara (Güvenli)' ile yalnızca RequestSeed (0x27 01, 03, 05, 11...) göndererek ABS ECU'nun desteklediği güvenlik seviyelerini ve ham SEED baytlarını alın (hiçbir tahmin key gönderilmez, kilit riski yoktur).",
+        "4) Key üretimi için 3 yöntemden birini seçin: (a) Manuel hesaplanan Key HEX, (b) `seed_key_plugins/` içindeki Python eklentisi, (c) Standart `GenerateKeyEx` Windows DLL dosyası.",
+        "5) Eğer elinizde orijinal servis cihazı varsa J2534 'Pasif CAN Sniffer' modunda Y-kablo ile dinleyerek gerçek `27 xx` / `67 xx` Seed-Key değişimini otomatik yakalayıp kaydedebilirsiniz.",
+        "6) DİKKAT — Lockout Koruması: NRC 0x35 (invalidKey) alırsanız denemeyi hemen durdurun! 3. hatada ECU NRC 0x36 (exceededNumberOfAttempts) ile zaman kilidine (10 sn – 10 dk) girer."
+      ]
+    },
+    {
+      "id": "abs_no_comm",
+      "title": "ABS ECU'ya Bağlanılamıyor / Yanıt Yok",
+      "keywords": ["abs baglan", "yanit yok", "u0121", "iletisim", "can", "j2534", "viecar", "adres"],
+      "steps": [
+        "1) Standart OBD (0x7E0/0x7E8) sadece motor ECU'sudur; ABS modülü farklı CAN ID (ör. 0x760/0x768, 0x7B0/0x7B8, 0x720/0x728, 0x713/0x71B) kullanır. 'ABS Otomatik Tarayıcı'yı çalıştırın.",
+        "2) Bazı motosikletlerde (eski 3-pin/4-pin K-Line veya çift CAN hatlı modeller) ABS ayrı diag soketine veya ayrı CAN pinine bağlı olabilir — servis şemasında ABS CAN-H/CAN-L pinlerini teyit edin.",
+        "3) Kontak açıkken ABS modülü ana sigortasında ve soketinde 12V besleme + sağlam şase olduğunu ölçün.",
+        "4) Kontak kapalı akü kutbu sökülüyken CAN-H ile CAN-L arasında ~60 Ohm direnç ölçün (120 Ohm ise hat kopuk, 0 Ohm ise kısa devre)."
+      ]
+    },
+    {
+      "id": "idle_stall",
+      "title": "Rölantide Dalgalanma veya Stop Etme",
+      "keywords": ["rolanti", "stop", "dalgalanma", "isc", "tps", "vakum", "kacak", "boguluyor"],
+      "steps": [
+        "1) Canlı veride motor sıcakken (ECT > 75°C) RPM, TPS, MAP, STFT ve LTFT değerlerini izleyin.",
+        "2) Gaz kapalıyken TPS stabil değilse veya %0-%1 dışına atlıyorsa TPS soketi ve sensörünü kontrol edin.",
+        "3) Rölantide STFT + LTFT toplamı +%15 üzerindeyse ve MAP beklenenden yüksekse emme boğazında vakum kaçağı arayın.",
+        "4) Gaz kelebeği gövdesi ve ISC/rölanti hava kanalındaki kurum birikimini temizleyin, supap boşluğunu (özellikle sıcak stopta) kontrol edin."
+      ]
+    },
+    {
+      "id": "charging_fault",
+      "title": "Akü Bitiyor / Şarj Sorunu / Voltaj Dalgalanması",
+      "keywords": ["aku", "sarj", "voltaj", "stator", "konjektor", "regulator", "mars", "bitiyor"],
+      "steps": [
+        "1) Kontak kapalı akü voltajı: sağlıklı tam dolu akü 12.6–12.8V olmalıdır (<12.1V zayıf/sülfatlı).",
+        "2) Marş basarken voltaj 9.6V altına düşüyorsa akü veya marş motoru/şase kablosu sorunludur.",
+        "3) Motor çalışırken 3000–4000 RPM'de 13.8–14.5V okunmalıdır. <13.2V ise stator 3 faz AC çıkışını ve konjektörü test edin; >15.0V ise konjektör arızalıdır (ECU ve ABS beynine zarar verebilir!)."
+      ]
+    }
+  ]
+}

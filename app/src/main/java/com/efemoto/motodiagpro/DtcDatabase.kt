@@ -111,8 +111,28 @@ object DtcDatabase {
         "P2100" to "Gaz kelebeği aktüatör motoru A devresi / açık devre",
         "P2101" to "Gaz kelebeği aktüatör kontrol aralık / performans hatası",
         "P2135" to "Gaz kelebeği / pedal konum sensörleri A-B korelasyon hatası",
+        "C0010" to "ABS ön giriş (inlet) solenoid valfi devresi",
+        "C0011" to "ABS ön çıkış (outlet) solenoid valfi devresi",
+        "C0014" to "ABS arka giriş (inlet) solenoid valfi devresi",
+        "C0015" to "ABS arka çıkış (outlet) solenoid valfi devresi",
+        "C0020" to "ABS hidrolik pompa motoru kontrol devresi",
+        "C0031" to "ABS ön tekerlek hız sensörü devresi",
+        "C0032" to "ABS ön tekerlek hız sensörü besleme / kısa devre",
+        "C0034" to "ABS ön tekerlek hız sensörü sinyal hatası",
+        "C0035" to "ABS ön tekerlek hız sensörü sinyal kaybı / aralık dışı",
+        "C0037" to "ABS arka tekerlek hız sensörü devresi",
+        "C0040" to "ABS arka tekerlek hız sensörü sinyal / performans hatası",
+        "C0044" to "ABS fren basıncı sensörü A arızası",
+        "C0045" to "ABS arka tekerlek hız sensörü açık / kısa devre",
+        "C0051" to "ABS / IMU yatış açısı sensörü hatası",
+        "C0072" to "ABS fren müşürü korelasyon hatası",
+        "C0520" to "Çok eksenli IMU (atalet ölçüm ünitesi) arızası",
+        "C1000" to "ABS / şasi kontrol ünitesi dahili arıza",
+        "C1100" to "ABS pompa motoru / röle devresi arızası",
+        "C1200" to "ABS sistem voltajı düşük / yüksek",
         "U0100" to "Motor kontrol modülü ile iletişim kaybı",
         "U0121" to "ABS kontrol modülü ile iletişim kaybı",
+        "U0125" to "IMU (atalet ölçüm ünitesi) ile iletişim kaybı",
         "U0155" to "Gösterge paneli kontrol modülü ile iletişim kaybı"
     )
 
@@ -169,11 +189,17 @@ object DtcDatabase {
         "P0201", "P0202", "P0261", "P0262" -> listOf("Enjektör bobini veya mekanik tıkanma", "Enjektör kablosu ve soketi", "ECU sürücü devresi veya besleme")
         "P0300", "P0301", "P0302", "P0303", "P0304", "P0351", "P0352" -> listOf("Buji ve ateşleme bobini", "Enjektör veya yakıt beslemesi", "Kompresyon / mekanik durum", "Krank / eksantrik sinyal senkronu")
         "P0560", "P0562", "P0563", "P0620" -> listOf("Akü şarj durumu", "Regülatör / doğrultucu", "Şarj sistemi bağlantıları", "Şase ve ana besleme kabloları")
-        "U0100", "U0121", "U0155" -> listOf("Modül besleme veya şase kesintisi", "CAN hattı veya soket bağlantısı", "Sigorta / röle", "İlgili kontrol modülünün kendisi")
+        "C0031", "C0032", "C0034", "C0035", "C0037", "C0040", "C0045" -> listOf("Tekerlek hız sensörü kablosu ezilmiş veya kopuk", "Sensör ile okuyucu halka (tone ring) arası mesafe bozuk", "Okuyucu halka eğilmiş, kırılmış veya metal talaşı toplamış", "Hız sensörü arızalı veya soket oksitli")
+        "C0010", "C0011", "C0014", "C0015", "C0020", "C1100" -> listOf("ABS güç/pompa sigortası (20A-30A) atmış", "ABS ana besleme veya şase zayıf", "Fren hidroliği nem/kirlenme nedeniyle pompa veya valf sıkışması", "ABS modülatör dahili bobin/röle arızası")
+        "C1000", "C1200" -> listOf("Düşük akü veya aşırı şarj voltajı (>15V konjektör)", "ABS soketinde su/korozyon", "ABS ECU dahili bellek/donanım hatası")
+        "U0100", "U0121", "U0125", "U0155" -> listOf("Modül besleme veya şase kesintisi", "CAN hattı veya soket bağlantısı", "Sigorta / röle", "İlgili kontrol modülünün kendisi")
         else -> listOf("İlgili sensör / aktüatör veya elektrik devresi", "Soket, kablo, besleme ve şase", "Mekanik bağlantı veya sistem koşulları", "ECU yazılımı / üreticiye özel kalibrasyon")
     }
 
     fun checks(code: String): List<String> = when (code.uppercase()) {
+        "C0031", "C0032", "C0034", "C0035", "C0037", "C0040", "C0045" -> listOf("Sensör ile ABS okuyucu halka hava aralığını (genelde 0.5-1.5 mm) ölçün", "Maşa/salıncak boyunca sensör kablosunda ezilme ve kırık arayın", "Okuyucu halka dişlerini ve tekerlek rulman boşluğunu kontrol edin")
+        "C0010", "C0011", "C0014", "C0015", "C0020", "C1100" -> listOf("ABS yüksek akım pompa ve valf sigortalarını kontrol edin", "ABS ana soketinde besleme ve şaseyi yük altında ölçün", "Fren hidroliği durumunu ve akü/şarj voltajını doğrulayın")
+        "C1000", "C1200" -> listOf("Motor çalışırken şarj voltajını ölçün (13.8-14.5V)", "ABS ana soketinde nem/oksitlenme ve şase direncini kontrol edin")
         "P0103" -> listOf("Önce motosikletin MAF sensörü kullanıp kullanmadığını servis şemasıyla doğrulayın", "MAF sinyal hattında beslemeye kısa devre ve soket pinlerinde hasar arayın", "Besleme, şase ve sinyal gerilimini modelin servis değerleriyle ölçün", "Kablo onarımından sonra arıza kodunu silip yeniden tarayın")
         "P0104" -> listOf("Önce bu motosikletin gerçekten MAF sensörü kullanıp kullanmadığını servis şemasıyla doğrulayın", "MAF soketi ve kablo demetini motor titreşimi sırasında oluşabilecek temassızlık açısından inceleyin", "Sensör beslemesi, şasesi ve sinyalini modelin servis değerleriyle ölçün", "Hava filtresi kutusu ve emiş kanalını kontrol edin; onarımdan sonra kodu silip tekrar tarayın")
         "P0335", "P0336" -> listOf("Krank sensörü soketini ve kablo hattını inceleyin", "Sensör direncini / sinyalini servis değerleriyle karşılaştırın", "Tetik çarkı ve sensör aralığını kontrol edin", "Onarım sonrası arıza kodunu yeniden okuyun")

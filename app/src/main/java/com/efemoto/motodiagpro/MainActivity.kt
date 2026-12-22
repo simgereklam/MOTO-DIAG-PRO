@@ -59,10 +59,12 @@ class MainActivity : ComponentActivity() {
     private val busy = AtomicBoolean(false)
     private val scanRunning = AtomicBoolean(false)
     private val viecarConnection by lazy { ViecarConnection(socketFactory = { createWifiBoundSocket() }) }
+    private val absUds by lazy { AbsUdsManager { cmd, timeout -> elm(cmd, timeout) } }
     @Volatile private var connected = false
     @Volatile private var lastRaw = ""
     @Volatile private var currentScreen = "HOME"
     private var faults: MutableList<String> = mutableListOf()
+    private var absFaults: MutableList<String> = mutableListOf()
     private var selectedFault = ""
     private var hasCompletedScan = false
     private var showingLibraryLookup = false
@@ -267,6 +269,7 @@ class MainActivity : ComponentActivity() {
             "FAULTS" -> showFaults()
             "DETAIL" -> showFaultDetail()
             "SCAN" -> showScanProgressShell()
+            "ABS" -> showAbsWorkbench()
             else -> showHome()
         }
     }
@@ -563,6 +566,28 @@ class MainActivity : ComponentActivity() {
                     "Teşhis raporu paylaşım penceresi açıldı."
                 }
 
+                "open_abs_workbench" -> {
+                    showAbsWorkbench()
+                    "ABS ECU ve 0x27 Seed-Key Laboratuvarı açıldı."
+                }
+
+                "scan_abs_ecu" -> {
+                    showAbsWorkbench()
+                    "ABS ECU tarama ekranı açıldı. Viecar Wi-Fi üzerinden ABS modüllerini otomatik taramak için tarama düğmesine basabilirsiniz."
+                }
+
+                "analyze_root_cause" -> {
+                    val report = DiagnosticIntelligence.analyze(faults, absFaults, liveValues)
+                    currentRiskScore = report.riskScore
+                    smartInsights = report.insights
+                    syncSeyfiRichContext()
+                    if (report.insights.isEmpty()) {
+                        "Mevcut gerçek verilerde kritik kök neden çakışması bulunmadı (Risk: ${report.riskScore}/100)."
+                    } else {
+                        "Kök neden analizi (Risk ${report.riskScore}/100): " + report.insights.joinToString(" | ")
+                    }
+                }
+
                 else -> "İstenen uygulama eylemi tanımlı değil; hiçbir işlem yapılmadı."
             }
         }
@@ -591,6 +616,22 @@ class MainActivity : ComponentActivity() {
             Thread.currentThread().interrupt()
             "Uygulama işlemi beklenirken kesinti oldu."
         }
+    }
+
+    private fun syncSeyfiRichContext() {
+        val report = DiagnosticIntelligence.analyze(faults, absFaults, liveValues)
+        seyfiUstaAI?.brain?.updateRichContext(
+            connected = connected,
+            liveValues = liveValues.toMap(),
+            engineFaults = faults.toList(),
+            absFaults = absFaults.toList(),
+            absSummary = absUds.lastAbsProfileSummary,
+            absSeedHex = absUds.lastSeedHex,
+            rootCauseInsights = report.insights,
+            riskScore = report.riskScore,
+            vehicleLabel = servicePlate,
+            complaint = serviceComplaint
+        )
     }
 
     private fun speakLiveValue(key: String, label: String, unit: String) {
@@ -927,6 +968,8 @@ class MainActivity : ComponentActivity() {
                 LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(3), 0, dp(3)) })
             side.addView(actionButton("◉  CANLI VERİ EKRANINI AÇ", blue) { showLiveData() },
                 LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(3), 0, dp(3)) })
+            side.addView(actionButton("🛑  ABS ECU & SEED-KEY", red) { showAbsWorkbench() },
+                LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(3), 0, dp(3)) })
             side.addView(actionButton("✦  SEYFİ USTA / YEREL YAPAY ZEKÂ", cyan) { showSeyfiChat() },
                 LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(3), 0, dp(3)) })
 
@@ -1019,9 +1062,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (!validDtcResponse) throw IllegalStateException("ECU'dan Mode 03/07/0A için geçerli arıza yanıtı alınamadı.")
-                smartInsights = buildSmartDiagnosis(found, diagnosticSnapshot)
-                val anomalies = buildAnomalyWarnings(diagnosticSnapshot)
-                smartInsights = smartInsights + anomalies
+                val corrReport = DiagnosticIntelligence.analyze(found, absFaults, diagnosticSnapshot)
+                currentRiskScore = maxOf(currentRiskScore, corrReport.riskScore)
+                smartInsights = (buildSmartDiagnosis(found, diagnosticSnapshot) + buildAnomalyWarnings(diagnosticSnapshot) + corrReport.insights).distinct()
                 updateScan(100, "Tarama tamamlandı")
                 mainHandler.post {
                     faults = found.toMutableList()
@@ -1042,8 +1085,8 @@ class MainActivity : ComponentActivity() {
                     }
                     smartInsights.forEach { log("Akıllı teşhis: $it") }
 
-                    // SEYFİ USTA BEYNİNİ GERÇEK TARAMA VERİLERİYLE GÜNCELLE
-                    seyfiUstaAI?.brain?.updateEcuData(rpm, tps.toInt(), coolant, mapKpa, voltage, faults, connected)
+                    // SEYFİ USTA BEYNİNİ TÜM 17 PID + ABS + KÖK NEDEN VERİLERİYLE GÜNCELLE
+                    syncSeyfiRichContext()
 
                     if (currentScreen == "SCAN") showFaults()
                     if (faults.isEmpty()) {
@@ -1525,8 +1568,8 @@ class MainActivity : ComponentActivity() {
         liveGauge?.value = rpm
         liveGauge?.invalidate()
 
-        // Seyfi Usta beynine anlık sensör verilerini ilet
-        seyfiUstaAI?.brain?.updateEcuData(rpm, tps.toInt(), coolant, mapKpa, voltage, faults, connected)
+        // Seyfi Usta beynine tüm 17 canlı sensör + ABS + kök neden bilgisini ilet
+        syncSeyfiRichContext()
 
         val definitions = liveMetricDefinitions()
         definitions.forEach { def ->
@@ -1773,13 +1816,15 @@ class MainActivity : ComponentActivity() {
             ))
         }
 
-        val future = neonCard("PROFESYONEL SERVİS TESTLERİ", yellow)
-        future.addView(text(
-            "Fan, yakıt pompası, enjektör, ateşleme bobini, ABS ve TPS adaptasyonu telefon sürümünde çalıştırılmaz. " +
-                "Bu aktif üretici testleri daha sonra bilgisayar sürümünde, uygun K-Line / CANBUS arayüzü ve doğrulanmış motosiklet-ECU profiliyle ele alınacak.",
+        val absCard = neonCard("🛑 ABS ECU & 0x27 SEED-KEY LABORATUVARI", red)
+        absCard.addView(text(
+            "Viecar Wi-Fi üzerinden ISO 15765-4 CAN (ATSH/ATCRA) ile doğrudan ABS modülünü tarayın, " +
+                "ABS arıza kodlarını (0x19) okuyun/silin (0x14) ve 0x27 SecurityAccess ile güvenli Seed alın / Key gönderin.",
             12, white
         ))
-        c.addView(future)
+        addGap(absCard, 6)
+        absCard.addView(actionButton("🛑  ABS ECU & SEED-KEY EKRANINI AÇ", red) { showAbsWorkbench() })
+        c.addView(absCard)
 
         val commCard = neonCard("AYRINTILI KOMUT / YANIT RAPORU", cyan)
         commCard.addView(text(
@@ -1791,6 +1836,195 @@ class MainActivity : ComponentActivity() {
         c.addView(actionButton("⚡  TAM VIECAR / ECU İLETİŞİM RAPORU", green) { runCommunicationCheck() })
         addGap(c, 5)
         c.addView(actionButton("▤  ARIZA KODLARI / AÇIKLAMALARINI İNCELE", cyan) { showFaults() })
+    }
+
+    private fun showAbsWorkbench() {
+        val c = baseScreen("ABS")
+        c.addView(header("ABS ECU & 0x27 SEED-KEY"))
+
+        val infoCard = neonCard("VIECAR WI-FI CAN / UDS ABS BAĞLANTISI", red)
+        infoCard.addView(text(
+            "Aktif ABS: ${absUds.lastAbsProfileSummary}\nLockout Koruması: ${absUds.lockoutStatusText()}",
+            13, white
+        ))
+        val txInput = EditText(this).apply {
+            hint = "TX CAN ID (ör. 760, 7B0, 720)"
+            setText("760")
+            setSingleLine()
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(panel2, red, 10)
+        }
+        val rxInput = EditText(this).apply {
+            hint = "RX CAN ID (ör. 768, 7B8, 728)"
+            setText("768")
+            setSingleLine()
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(panel2, red, 10)
+        }
+        val outputView = text("Hazır. Önce Viecar Wi-Fi ağına bağlanın, ardından ABS modülünü tarayın veya TX/RX ID ile bağlanın.", 12, white).apply {
+            typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(panel2, blue, 10)
+        }
+
+        addGap(infoCard, 6)
+        infoCard.addView(txInput)
+        addGap(infoCard, 5)
+        infoCard.addView(rxInput)
+        addGap(infoCard, 8)
+
+        fun runAbsJob(label: String, work: () -> String) {
+            if (!busy.compareAndSet(false, true)) {
+                Toast.makeText(this, "Başka bir ECU işlemi sürüyor.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            outputView.text = "$label çalışıyor…"
+            io.execute {
+                val msg = try {
+                    if (!connected || !viecarConnection.isConnected()) {
+                        viecarConnection.connect(7000)
+                        elm("ATZ", 5000); Thread.sleep(1000)
+                        listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATAL").forEach { elm(it, 2000) }
+                        connected = true
+                    }
+                    work()
+                } catch (e: Exception) {
+                    "HATA ($label): ${e.message}"
+                } finally {
+                    busy.set(false)
+                }
+                mainHandler.post {
+                    outputView.text = msg
+                    log("ABS [$label]: ${msg.take(220)}")
+                    syncSeyfiRichContext()
+                }
+            }
+        }
+
+        infoCard.addView(actionButton("🔎  ABS MODÜLÜNÜ OTOMATİK TARA", red) {
+            runAbsJob("ABS Otomatik Tarama") {
+                val found = absUds.discoverModules()
+                if (found.isEmpty()) {
+                    "Aday CAN adreslerinde yanıt veren ABS modülü bulunamadı. Kontak açık mı ve CAN hattı bağlı mı kontrol edin."
+                } else {
+                    val first = found.first()
+                    mainHandler.post {
+                        txInput.setText(first.address.txHex)
+                        rxInput.setText(first.address.rxHex)
+                    }
+                    found.joinToString("\n\n") { m ->
+                        "✓ ${m.address.name} (0x${m.address.txHex}→0x${m.address.rxHex})\n" +
+                            "  Tedarikçi: ${m.vendor}\n" +
+                            m.identification.entries.joinToString("\n") { "  ${it.key}: ${it.value}" }
+                    }
+                }
+            }
+        })
+        addGap(infoCard, 5)
+        infoCard.addView(actionButton("🔍  ABS ARIZA KODLARINI OKU (0x19)", cyan) {
+            val tx = txInput.text.toString().trim().ifBlank { "760" }
+            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            runAbsJob("ABS Arıza Okuma") {
+                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                val (ok, list) = absUds.readAbsDtcs()
+                if (!ok) return@runAbsJob "ABS ECU 0x19 arıza sorgusuna yanıt vermedi (0x$tx/0x$rx)."
+                absFaults = list.map { "${it.code} • ABS ${it.statusLabel}" }.toMutableList()
+                if (list.isEmpty()) "✓ ABS ECU temiz — kayıtlı arıza kodu bulunmadı."
+                else list.joinToString("\n") { "${it.code}-${it.ftb} [${it.statusLabel}]: ${DtcDatabase.title(it.code)}" }
+            }
+        })
+        addGap(infoCard, 5)
+        infoCard.addView(actionButton("🗑  ABS ARIZA SİL & DOĞRULA (0x14)", yellow) {
+            val tx = txInput.text.toString().trim().ifBlank { "760" }
+            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            AlertDialog.Builder(this)
+                .setTitle("ABS ARIZALARINI SİL")
+                .setMessage("Kontak açık, motor kapalı olmalı. ABS ECU'ya 0x14 gönderilip yeniden okunarak doğrulanacak. Devam?")
+                .setNegativeButton("VAZGEÇ", null)
+                .setPositiveButton("SİL VE DOĞRULA") { _, _ ->
+                    runAbsJob("ABS Arıza Silme") {
+                        absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                        val (ok, resMsg) = absUds.clearAbsDtcs()
+                        if (ok) absFaults.clear()
+                        resMsg
+                    }
+                }.show()
+        })
+        c.addView(infoCard)
+
+        val secCard = neonCard("🔑 ABS 0x27 SECURITY ACCESS (SEED-KEY)", yellow)
+        val levelInput = EditText(this).apply {
+            hint = "Seviye HEX (ör. 01, 03, 05, 11)"
+            setText("01")
+            setSingleLine()
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(panel2, yellow, 10)
+        }
+        val keyInput = EditText(this).apply {
+            hint = "Hesaplanan KEY HEX (ör. A1 B2 C3 D4)"
+            setSingleLine()
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(panel2, green, 10)
+        }
+        secCard.addView(levelInput)
+        addGap(secCard, 5)
+        secCard.addView(actionButton("🔑  1. ABS SEED AL (0x27 RequestSeed)", yellow) {
+            val tx = txInput.text.toString().trim().ifBlank { "760" }
+            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            val lvl = levelInput.text.toString().trim().toIntOrNull(16) ?: 0x01
+            runAbsJob("ABS Seed Alma") {
+                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                val res = absUds.requestSeed(lvl, openExtended = true)
+                "${res.message}\nSeed HEX: ${res.seedHex.ifBlank { "—" }}\nLockout: ${absUds.lockoutStatusText()}"
+            }
+        })
+        addGap(secCard, 5)
+        secCard.addView(actionButton("🛡  GÜVENLİ SEVİYE TARA (01/03/05/11)", cyan) {
+            val tx = txInput.text.toString().trim().ifBlank { "760" }
+            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            runAbsJob("Güvenlik Seviye Tarama") {
+                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                AbsUdsManager.SAFE_SEED_LEVELS.joinToString("\n") { lvl ->
+                    val r = absUds.requestSeed(lvl, openExtended = (lvl == 0x01))
+                    "Level 0x%02X → %s".format(Locale.US, lvl, if (r.ok) "SEED: ${r.seedHex}" else r.message)
+                }
+            }
+        })
+        addGap(secCard, 6)
+        secCard.addView(keyInput)
+        addGap(secCard, 5)
+        secCard.addView(actionButton("🔓  2. KEY GÖNDER & KİLİDİ AÇ (0x27 SendKey)", green) {
+            val tx = txInput.text.toString().trim().ifBlank { "760" }
+            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            val lvl = levelInput.text.toString().trim().toIntOrNull(16) ?: 0x01
+            val keyHex = keyInput.text.toString().trim()
+            runAbsJob("ABS SendKey") {
+                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                val r = absUds.sendKey(lvl, keyHex)
+                "${r.message}\nLockout: ${absUds.lockoutStatusText()}"
+            }
+        })
+        addGap(secCard, 5)
+        secCard.addView(actionButton("↩  MOTOR OBD-II MODUNA DÖN", blue) {
+            runAbsJob("OBD-II Moduna Dönüş") {
+                absUds.restoreStandardObd()
+                "Standart Motor OBD-II (ATSP0 / 0x7DF) modu geri yüklendi."
+            }
+        })
+        c.addView(secCard)
+
+        val outCard = neonCard("CANLI ABS / UDS ÇIKTISI", cyan)
+        outCard.addView(outputView)
+        c.addView(outCard)
     }
 
     private fun runReadOnlyTest(

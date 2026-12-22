@@ -61,6 +61,8 @@ class SeyfiVoice:
         "seyfi usta taramaya başla", "seyfi usta arıza tara",
         "seyfi usta arızaları oku", "seyfi usta canlı verileri oku",
         "seyfi usta bağlan", "seyfi usta bağlantıyı kes", "seyfi usta test yap",
+        "abs tara", "abs modülünü tara", "abs arızaları oku", "abs key al",
+        "seed al", "j2534 bağlan", "can dinle", "seyfi usta abs tara",
     ]
 
     def __init__(

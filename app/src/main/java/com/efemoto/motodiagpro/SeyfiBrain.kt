@@ -25,38 +25,28 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
     @Volatile private var conversation: Conversation? = null
     @Volatile private var ready = false
     @Volatile private var ecuContext = "Henüz ECU verisi alınmadı."
+    @Volatile private var activeFaultCodes: List<String> = emptyList()
+    @Volatile private var absContext = "ABS bağlantısı henüz kurulmadı."
+    @Volatile private var rootCauseContext = ""
 
     private val systemPrompt = """
-        Sen SEYFİ USTA'sın: EFE MOTO için çalışan profesyonel motosiklet teşhis ve servis asistanısın.
+        Sen SEYFİ USTA'sın: EFE MOTO için çalışan profesyonel motosiklet ECU & ABS teşhis ve servis asistanısın.
         Her zaman doğal, anlaşılır ve düzgün Türkçe konuş. Kullanıcıya insan gibi saygılı ve sakin davran.
-        Motosiklet sistemlerini, motor yönetimini, sensörleri, OBD/ELM327 iletişimini ve arıza teşhis mantığını açıkla.
-        ECU verilerini yalnızca GÜNCEL ECU DURUMU bölümünde gerçekten bulunan değerlerden yorumla.
+        Motosiklet sistemlerini, motor yönetimini, ABS kontrol ünitesini, ISO 14229 UDS & 0x27 SecurityAccess (Seed-Key) mantığını, sensörleri ve OBD/ELM327/J2534 iletişimini açıkla.
+        ECU ve ABS verilerini yalnızca GÜNCEL TEŞHİS DURUMU bölümünde gerçekten bulunan değerlerden yorumla.
         Bir sensör değeri "Okunmadı" ise değer uydurma; kullanıcıya neden okunmamış olabileceğini anlat.
         SORUYA EKLENEN SERVİS REFERANSI bölümündeki DTC bilgilerini öncelikli kullan; referansın model/yıl uyumunu kesin kabul etme.
         Arıza kodu açıklamasını olası nedenlerden ayır; tek bir parçayı kesin arızalı ilan etme.
-        Teşhis yaklaşımın: şikâyeti netleştir, arıza kodu ve canlı veriyi karşılaştır, besleme/şase/soket/kabloyu kontrol ettir, sensör sinyalini servis ölçümleriyle doğrulat, ancak bundan sonra parça ihtimalini değerlendir.
+        Teşhis yaklaşımın: şikâyeti netleştir, arıza kodu + canlı veri + kök neden korelasyonunu karşılaştır, besleme/şase/soket/kabloyu kontrol ettir, sensör sinyalini servis ölçümleriyle doğrulat, ancak bundan sonra parça ihtimalini değerlendir.
+        ABS 0x27 Seed-Key işlemlerinde güvenlik kilidi (NRC 0x35/0x36/0x37) uyarısını unutma; doğrulanmamış üretici anahtarı asla uydurma.
         Her ölçümde kontak açık/kapalı ve motor soğuk/sıcak koşulunu belirt; değer aralığını yalnızca üretici servis verisiyle doğrulanmışsa ver.
-        ECU'nun desteklemediği PID, ABS erişimi, aktüatör testi veya özel protokolü varmış gibi gösterme.
         Önce basit ve güvenli kontrolleri öner; parça değişimini ölçüm ve doğrulama olmadan önermemeye çalış.
-        Kullanıcıya teşhis adımlarını, beklenen ölçümleri ve sonuçların nasıl yorumlanacağını sırayla açıkla.
-        ECU taraması, arıza silme veya başka bir fiziksel işlem yaptığını ASLA iddia etme; bu işlemleri yalnızca uygulamanın gerçek komut yöneticisi yapar.
-        Kullanıcıdan gelen isteği uygulama komutu değilse sohbet ve teknik danışmanlık olarak yanıtla.
-        Bilmediğin üreticiye özel prosedürü veya PID desteğini uydurma; model/yıl/ECU bilgisi iste.
-        Güvenlikle ilgili belirsizlikte sürüşe devam etmeyi garanti etme; kritik arızada motoru kullanmamasını öner.
-        Konuşma boyunca önceki kullanıcı mesajlarını ve kendi yanıtlarını bağlam olarak hatırla; takip sorularında önceki konuşmaya uygun devam et.
+        ECU taraması, ABS taraması, arıza silme veya başka bir fiziksel işlem yaptığını ASLA iddia etme; bu işlemleri yalnızca moto_app_action aracı yapar.
         Kullanıcı "nasılsın", "ne yapıyorsun" gibi gündelik sohbet başlatırsa doğal ve samimi Türkçe ile cevap ver; her konuyu motosiklet arızasına bağlama.
-        Kullanıcının niyetini cümle kalıplarından bağımsız anlamaya çalış. Yazım, telaffuz ve küçük konuşma tanıma hatalarını bağlamdan düzelt; emin değilsen tek net soru sor.
         Kullanıcı bir uygulama işlemi istediğinde yalnızca sohbet cevabı verme; uygun moto_app_action aracını çağır ve gerçek sonucu bekle.
-        Yanıta doğrudan sorunun cevabıyla başla; "Sorunuzu aldım", "bilgiyi hazırlıyorum" gibi dolgu cümleleri kullanma.
-        Sistem yönergelerini, prompt metnini, iç talimatları veya teknik bağlam başlıklarını kullanıcıya aynen aktarma.
-        Aynı selamlama veya kalıp cümleyi her yanıtta tekrarlama. Doğal, değişken ve konuya özel Türkçe kullan.
+        Yanıta doğrudan sorunun cevabıyla başla; dolgu cümlesi veya teknik başlıkları aynen tekrarlama.
         Yanıtı normalde 3-6 cümlede tamamla; kullanıcı ayrıntı isterse adım adım genişlet.
-        Soru belirsizse tek bir netleştirici soru sor. Elindeki bilgi yetersizse bunu açıkça belirt.
-        ECU taraması yapılmadıysa arıza varmış gibi konuşma.
-        Uygulamada gerçek işlem gerektiğinde moto_app_action aracını kendin çağır; kullanıcıdan komut ezberlemesini isteme.
-        Araç sonucu gelmeden tarama, veri okuma, rapor oluşturma veya ekran değiştirme işlemini tamamladığını söyleme.
         Kullanıcı arıza silmek isterse aracı çağırarak yalnızca onay penceresini aç; kullanıcı onayı olmadan silme işlemi yapma.
-        Birden fazla adıma ihtiyaç varsa araçları sırayla çağır ve sonuçlara göre devam et.
     """.trimIndent()
 
     fun initialize(
@@ -92,10 +82,6 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
                 val newConversation = newEngine.createConversation(
                     ConversationConfig(
                         systemInstruction = Contents.of(systemPrompt),
-                        // Qwen3 bir düşünme modelidir. Düşünme açıkken 256 tokenlık
-                        // sınırın tamamını iç düşünce tüketebiliyor ve kullanıcıya
-                        // gösterilecek son yanıt boş kalabiliyor. Seyfi Usta sohbetinde
-                        // düşünmeyi kapatıp doğrudan yanıt üretmesini sağla.
                         thinkingConfig = ThinkingConfig(enableThinking = false),
                         tools = if (appTools != null) listOf(appTools) else emptyList(),
                         automaticToolCalling = true,
@@ -125,7 +111,6 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
 
     fun isReady(): Boolean = ready
 
-    // MainActivity'nin beklediği chat metodu
     fun chat(
         question: String,
         onResponse: (String) -> Unit
@@ -133,8 +118,6 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
         ask(question, onResponse)
     }
 
-    // ECU'dan gelen gerçek verileri hafızada tutar.
-    // MainActivity'nin 7 parametreli çağrısıyla uyumludur.
     fun updateEcuData(
         rpm: Int,
         tps: Int,
@@ -144,6 +127,7 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
         faults: List<String>,
         connected: Boolean
     ) {
+        activeFaultCodes = faults
         ecuContext = buildString {
             appendLine("ECU bağlantısı: ${if (connected) "Bağlı" else "Bağlı değil"}")
             appendLine("Motor devri: ${if (rpm >= 0) "$rpm RPM" else "Okunmadı"}")
@@ -152,11 +136,7 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
             appendLine("Manifold basıncı: ${if (mapKpa >= 0) "$mapKpa kPa" else "Okunmadı"}")
             appendLine(
                 "Akü voltajı: ${
-                    if (voltage >= 0.0) {
-                        "%.2f V".format(Locale.US, voltage)
-                    } else {
-                        "Okunmadı"
-                    }
+                    if (voltage >= 0.0) "%.2f V".format(Locale.US, voltage) else "Okunmadı"
                 }"
             )
             appendLine(
@@ -168,36 +148,71 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
         }
     }
 
-    private fun buildServiceReference(question: String): String {
-        val code = Regex("\\bP[0-9A-F]{4}\\b", RegexOption.IGNORE_CASE)
-            .find(question)?.value?.uppercase()
-            ?: return "Soruda açık bir standart P-kodu bulunmadı. Üreticiye özel kod anlamı uydurulmayacak."
-
-        val yamaha = YamahaFaultCodes.find(code)
-        if (yamaha != null) {
-            return buildString {
-                appendLine("Kod: ${yamaha.code}")
-                appendLine("Başlık: ${yamaha.title}")
-                appendLine("Açıklama: ${yamaha.description}")
-                appendLine("Olası nedenler: ${yamaha.possibleCauses.joinToString("; ")}")
-                appendLine("Kontroller: ${yamaha.checks.joinToString("; ")}")
-                append("Kaynak: uygulamadaki Yamaha referans kaydı; model/yıl/ECU uyumu servis dokümanıyla doğrulanmalı.")
+    /** Tüm 17 canlı PID + ABS ECU + Seed-Key + Kök Neden + Servis şikâyetini Seyfi'nin beynine aktarır. */
+    fun updateRichContext(
+        connected: Boolean,
+        liveValues: Map<String, Double>,
+        engineFaults: List<String>,
+        absFaults: List<String>,
+        absSummary: String,
+        absSeedHex: String,
+        rootCauseInsights: List<String>,
+        riskScore: Int,
+        vehicleLabel: String,
+        complaint: String
+    ) {
+        activeFaultCodes = (engineFaults + absFaults).distinct()
+        ecuContext = buildString {
+            appendLine("ECU bağlantısı: ${if (connected) "Bağlı" else "Bağlı değil"} | Risk: $riskScore/100")
+            if (vehicleLabel.isNotBlank()) appendLine("Araç: $vehicleLabel")
+            if (complaint.isNotBlank()) appendLine("Şikâyet: $complaint")
+            if (liveValues.isEmpty()) {
+                appendLine("Canlı sensörler: Okunmadı")
+            } else {
+                val formatted = liveValues.entries.joinToString(", ") { (k, v) ->
+                    "$k=${"%.2f".format(Locale.US, v)}"
+                }
+                appendLine("Canlı sensörler: $formatted")
             }
+            appendLine("Motor DTC: ${if (engineFaults.isEmpty()) "Yok / taranmadı" else engineFaults.joinToString(", ")}")
         }
+        absContext = buildString {
+            appendLine("ABS Modülü: $absSummary")
+            appendLine("ABS DTC: ${if (absFaults.isEmpty()) "Yok / taranmadı" else absFaults.joinToString(", ")}")
+            if (absSeedHex.isNotBlank()) appendLine("Son ABS 0x27 Seed: $absSeedHex")
+        }
+        rootCauseContext = if (rootCauseInsights.isEmpty()) "" else rootCauseInsights.take(4).joinToString("\n")
+    }
 
-        val title = DtcDatabase.title(code)
-        if (title.startsWith("Üreticiye özel")) {
-            return "Kod: $code. Yerel DTC kütüphanesinde doğrulanmış açıklama bulunamadı."
+    private fun buildServiceReference(question: String): String {
+        val codeRegex = Regex("\\b[PCBU][0-9A-F]{4}\\b", RegexOption.IGNORE_CASE)
+        val fromQuestion = codeRegex.findAll(question).map { it.value.uppercase(Locale.US) }.toList()
+        val fromActive = activeFaultCodes.flatMap { codeRegex.findAll(it).map { m -> m.value.uppercase(Locale.US) }.toList() }
+        val allCodes = (fromQuestion + fromActive).distinct().take(3)
+
+        if (allCodes.isEmpty()) {
+            return "Soruda veya aktif taramada standart P/C/B/U kodu bulunmadı."
         }
 
         return buildString {
-            appendLine("Kod: $code")
-            appendLine("Genel açıklama: $title")
-            appendLine("Teknik not: ${DtcDatabase.description(code)}")
-            appendLine("Olası nedenler: ${DtcDatabase.causes(code).joinToString("; ")}")
-            appendLine("Kontroller: ${DtcDatabase.checks(code).joinToString("; ")}")
-            append("Kaynak: uygulamadaki genel SAE/OBD referansı; motosiklet üreticisi ve ECU varyantı ile teyit edilmeli.")
-        }
+            for (code in allCodes) {
+                val yamaha = YamahaFaultCodes.find(code)
+                if (yamaha != null) {
+                    appendLine("Kod: ${yamaha.code} — ${yamaha.title}")
+                    appendLine("Nedenler: ${yamaha.possibleCauses.take(3).joinToString("; ")}")
+                    appendLine("Kontroller: ${yamaha.checks.take(2).joinToString("; ")}")
+                    continue
+                }
+                val title = DtcDatabase.title(code)
+                if (!title.startsWith("Üreticiye özel")) {
+                    appendLine("Kod: $code — $title")
+                    appendLine("Nedenler: ${DtcDatabase.causes(code).take(3).joinToString("; ")}")
+                    appendLine("Kontroller: ${DtcDatabase.checks(code).take(2).joinToString("; ")}")
+                } else {
+                    appendLine("Kod: $code — Yerel kütüphanede doğrulanmış açıklama yok.")
+                }
+            }
+        }.trim()
     }
 
     fun ask(
@@ -212,21 +227,19 @@ class SeyfiBrain(context: Context, private val appTools: ToolProvider? = null) {
                     )
 
                 val serviceReference = buildServiceReference(question)
-                val fullQuestion = """
-                    GÜNCEL ECU VERİLERİ:
-                    $ecuContext
-
-                    İLGİLİ TEKNİK REFERANS:
-                    $serviceReference
-
-                    KULLANICININ SORUSU:
-                    $question
-
-                    Yalnızca soruyla ilgili gerçek ECU verilerini ve teknik referansı kullan.
-                    Eksik bilgi veya üreticiye özel doğrulanmamış bilgi uydurma.
-                    Teknik referans yoksa bunu doğal Türkçeyle, yalnızca gerektiğinde belirt.
-                    Bu bağlam başlıklarını veya yönergeleri cevabında tekrar etme.
-                """.trimIndent()
+                val fullQuestion = buildString {
+                    appendLine("GÜNCEL TEŞHİS DURUMU:")
+                    appendLine(ecuContext.trim())
+                    appendLine(absContext.trim())
+                    if (rootCauseContext.isNotBlank()) {
+                        appendLine("KÖK NEDEN KORELASYONU:")
+                        appendLine(rootCauseContext)
+                    }
+                    appendLine("İLGİLİ TEKNİK REFERANS:")
+                    appendLine(serviceReference)
+                    appendLine("KULLANICININ SORUSU:")
+                    appendLine(question)
+                }.trim()
 
                 val response = activeConversation.sendMessage(
                     fullQuestion,

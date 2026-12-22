@@ -8,6 +8,9 @@ on:
     paths:
       - SEYFI_USTA_MASAUSTU.py
       - seyfi_voice.py
+      - motodiag/**
+      - assets/knowledge/**
+      - seed_key_plugins/**
       - desktop_requirements.txt
       - scripts/prepare_desktop_assets.py
       - installer/MOTO_DIAG_PRO.iss
@@ -49,12 +52,12 @@ jobs:
       - name: Verify Python source
         shell: pwsh
         run: |
-          python -m py_compile SEYFI_USTA_MASAUSTU.py seyfi_voice.py scripts/prepare_desktop_assets.py
+          python -m compileall -q SEYFI_USTA_MASAUSTU.py seyfi_voice.py scripts/prepare_desktop_assets.py motodiag
 
       - name: Build self-contained Windows application
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --clean --onedir --windowed --name "MOTO DIAG PRO" --add-data "assets;assets" --collect-all torch --collect-all pocket_tts --collect-all pocket_tts_turkish --collect-all vosk --collect-all sounddevice --collect-all soundfile --hidden-import engineio.async_drivers.threading --hidden-import can.interfaces.socketcan SEYFI_USTA_MASAUSTU.py
+          pyinstaller --noconfirm --clean --onedir --windowed --name "MOTO DIAG PRO" --add-data "assets;assets" --add-data "seed_key_plugins;seed_key_plugins" --collect-all torch --collect-all pocket_tts --collect-all pocket_tts_turkish --collect-all vosk --collect-all sounddevice --collect-all soundfile --hidden-import engineio.async_drivers.threading --hidden-import can.interfaces.socketcan SEYFI_USTA_MASAUSTU.py
 
       - name: Download Microsoft Visual C++ runtime
         shell: pwsh
