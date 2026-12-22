@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -87,3 +87,16 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Doğrudan indirilebilir APK Release yayınla
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk MOTO-DIAG-PRO-v2.0.apk
+          if gh release view latest-apk >/dev/null 2>&1; then
+            gh release upload latest-apk MOTO-DIAG-PRO-v2.0.apk --clobber
+          else
+            gh release create latest-apk MOTO-DIAG-PRO-v2.0.apk \
+              --title "MOTO DIAG PRO v2.0 APK (Doğrudan İndirme)" \
+              --notes "Tek tıkla kurulabilir Android APK (Vosk Türkçe + Qwen3-0.6B + Viecar Wi-Fi ABS UDS & 0x27 Seed-Key Laboratuvarı + 17 PID Kök Neden Motoru)."
+          fi
