@@ -41,9 +41,9 @@ def prepare_vosk():
         raise RuntimeError("Vosk archive has no valid model: expected final.mdl + mfcc.conf.")
     final_model = valid_models[0]
     model_root = final_model.parent.parent if final_model.parent.name.lower() == "am" else final_model.parent
-    if target.exists():
-        shutil.rmtree(target)
     if model_root.resolve() != target.resolve():
+        if target.exists():
+            shutil.rmtree(target)
         shutil.move(str(model_root), str(target))
     # Vosk supports both legacy flat v1 and nested v2 model layouts.
     valid_flat = (target / "final.mdl").is_file() and (target / "mfcc.conf").is_file()
