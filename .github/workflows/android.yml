@@ -46,37 +46,6 @@ jobs:
       - name: Gradle sürümünü doğrula
         run: gradle --version
 
-      - name: Türkçe çevrimdışı konuşma modelini ekle
-        run: |
-          mkdir -p /tmp/vosk-tr app/src/main/assets/model-tr
-          curl --fail --location --retry 4 --retry-delay 3 --retry-all-errors \
-            "https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip" \
-            --output /tmp/vosk-tr/model.zip
-          echo "8c8d07cec1bce31add14967c16891c84152cdf76d391e33c08278119b9ea96e5  /tmp/vosk-tr/model.zip" | sha256sum --check
-          unzip -q /tmp/vosk-tr/model.zip -d /tmp/vosk-tr
-          MODEL_FILE="$(find /tmp/vosk-tr -type f -name final.mdl -print -quit)"
-          test -n "$MODEL_FILE"
-          MODEL_ROOT="$(dirname "$MODEL_FILE")"
-          test -f "$MODEL_ROOT/Gr.fst"
-          test -f "$MODEL_ROOT/HCLr.fst"
-          test -f "$MODEL_ROOT/word_boundary.int"
-          cp -a "$MODEL_ROOT"/. app/src/main/assets/model-tr/
-          printf '%s\n' "$GITHUB_SHA" > app/src/main/assets/model-tr/uuid
-          test -f app/src/main/assets/model-tr/uuid
-          echo "Türkçe Vosk model assets hazır."
-          du -sh app/src/main/assets/model-tr
-
-      - name: Çevrimdışı yapay zekâ modelini APK içine ekle
-        run: |
-          mkdir -p app/src/main/assets
-          curl --fail --location --retry 4 --retry-delay 3 --retry-all-errors \
-            "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/e6bb3e4a1eb3f663153f0c1c12b735d64be657a7/Qwen3-0.6B_dynamic_wi4b32_afp32_gpu_composites.litertlm?download=true" \
-            --output app/src/main/assets/seyfi_model.litertlm
-          MODEL_BYTES="$(stat -c%s app/src/main/assets/seyfi_model.litertlm)"
-          test "$MODEL_BYTES" -ge 300000000
-          test "$MODEL_BYTES" -le 400000000
-          echo "Seyfi Usta yapay zekâ modeli APK assets içine alındı: $MODEL_BYTES bayt"
-
       - name: APK oluştur
         run: gradle :app:assembleDebug --stacktrace
 
@@ -92,11 +61,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk MOTO-DIAG-PRO-v2.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk MOTO-DIAG-PRO-v2.1-sade.apk
           if gh release view latest-apk >/dev/null 2>&1; then
-            gh release upload latest-apk MOTO-DIAG-PRO-v2.0.apk --clobber
+            gh release delete-asset latest-apk MOTO-DIAG-PRO-v2.0.apk -y || true
+            gh release upload latest-apk MOTO-DIAG-PRO-v2.1-sade.apk --clobber
+            gh release edit latest-apk \
+              --title "MOTO DIAG PRO v2.1 Sade APK (Doğrudan İndirme)" \
+              --notes "Sesli asistan ve yapay zekâ kaldırılmış, hafif, hızlı ve kararlı Android teşhis APK'sı. Viecar Wi-Fi OBD-II + 17 Canlı PID + ABS ECU & 0x27 Seed-Key Laboratuvarı + Arıza Kütüphanesi + Servis Raporu."
           else
-            gh release create latest-apk MOTO-DIAG-PRO-v2.0.apk \
-              --title "MOTO DIAG PRO v2.0 APK (Doğrudan İndirme)" \
-              --notes "Tek tıkla kurulabilir Android APK (Vosk Türkçe + Qwen3-0.6B + Viecar Wi-Fi ABS UDS & 0x27 Seed-Key Laboratuvarı + 17 PID Kök Neden Motoru)."
+            gh release create latest-apk MOTO-DIAG-PRO-v2.1-sade.apk \
+              --title "MOTO DIAG PRO v2.1 Sade APK (Doğrudan İndirme)" \
+              --notes "Sesli asistan ve yapay zekâ kaldırılmış, hafif, hızlı ve kararlı Android teşhis APK'sı. Viecar Wi-Fi OBD-II + 17 Canlı PID + ABS ECU & 0x27 Seed-Key Laboratuvarı + Arıza Kütüphanesi + Servis Raporu."
           fi

@@ -2,9 +2,7 @@ package com.efemoto.motodiagpro
 
 import android.app.AlertDialog
 import android.graphics.*
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.ConnectivityManager
@@ -18,8 +16,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.ComponentActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -32,17 +28,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
 class MainActivity : ComponentActivity() {
-    private var seyfiUstaAI: SeyfiUstaAI? = null
-    private val seyfiCommandHandler = SeyfiUstaCommandHandler()
-    private val seyfiPermissionRequestCode = 7314
     private val bg = Color.rgb(2, 7, 18)
     private val panel = Color.rgb(4, 15, 34)
     private val panel2 = Color.rgb(5, 23, 51)
@@ -92,12 +83,6 @@ class MainActivity : ComponentActivity() {
     private var statusLine: TextView? = null
     private var progressLine: TextView? = null
     private var scanPercent = 0
-    private val seyfiChatHistory = StringBuilder()
-    private var lastSeyfiPartialToastText = ""
-    private var lastSeyfiPartialToastAt = 0L
-    // Sesli komutlar yalnızca uyandırma kelimesinden sonra işlenir.
-    @Volatile private var seyfiAwaitingCommand = false
-    @Volatile private var seyfiChatMode = false
 
     private val homeScreenBitmap: Bitmap by lazy {
         // Açılış görseli bozuk/eksik Base64 ise uygulama açılışını çökertme.
@@ -124,132 +109,6 @@ class MainActivity : ComponentActivity() {
         applyImmersiveMode()
         loadPersistentState()
         showHome()
-        setupSeyfiAssistant()
-    }
-
-    private fun setupSeyfiAssistant() {
-        val hasMicrophonePermission =
-            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-
-        // Yerel yapay zekâ modeli mikrofon izninden bağımsız başlatılır.
-        initializeSeyfiAssistant(startVoice = hasMicrophonePermission)
-
-        if (!hasMicrophonePermission) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                seyfiPermissionRequestCode
-            )
-        }
-    }
-
-    private fun initializeSeyfiAssistant(startVoice: Boolean = true) {
-        seyfiUstaAI?.release()
-        val assistant = SeyfiUstaAI(
-            activity = this,
-            onCommandRecognized = { recognized -> handleSeyfiCommand(recognized) },
-            onVoiceStatusChanged = { status ->
-                // Mikrofon/model hatalarını yalnızca Logcat'te bırakma.
-                // Normal dinleme durumlarında ekrana bildirim basma.
-                val isProblem = listOf(
-                    "hata", "açılamadı", "başlatılamadı", "indirilemedi",
-                    "izin gerekli", "hazır değil", "bulunamadı", "kullanılamıyor",
-                    "HTTP "
-                ).any { status.contains(it, ignoreCase = true) }
-                val isModelProgress = status.contains(
-                    "Seyfi Usta yapay zekâ modeli indiriliyor",
-                    ignoreCase = true
-                )
-                val isModelReady = status.contains(
-                    "Seyfi Usta yerel yapay zekâsı hazır",
-                    ignoreCase = true
-                )
-                val isVoiceListening = status.contains(
-                    "Seyfi Usta çevrimdışı dinliyor",
-                    ignoreCase = true
-                )
-                val isWakeDetected = status.contains(
-                    "Seyfi Usta uyandırma sözünü algıladı",
-                    ignoreCase = true
-                )
-                val isTtsDiagnostic =
-                    status.contains("SEYFİ TTS", ignoreCase = true) ||
-                    status.contains("Türkçe TTS", ignoreCase = true) ||
-                    status.contains("Türkçe metin okuma", ignoreCase = true)
-                val isVoicePartial = status.startsWith("Seyfi Usta duyuyor:", ignoreCase = true)
-                val showVoicePartial = if (isVoicePartial) {
-                    val transcript = status.substringAfter(":").trim()
-                    val now = System.currentTimeMillis()
-                    if (transcript.isNotBlank() &&
-                        transcript != lastSeyfiPartialToastText &&
-                        now - lastSeyfiPartialToastAt >= 900L
-                    ) {
-                        lastSeyfiPartialToastText = transcript
-                        lastSeyfiPartialToastAt = now
-                        true
-                    } else {
-                        false
-                    }
-                } else {
-                    false
-                }
-                if (isProblem || isModelProgress || isModelReady || isVoiceListening ||
-                    isWakeDetected || isTtsDiagnostic || showVoicePartial
-                ) {
-                    Toast.makeText(
-                        this,
-                        status,
-                        if (isProblem) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
-                    ).show()
-                }
-            },
-            onAppAction = { action -> executeSeyfiAppAction(action) }
-        )
-        seyfiUstaAI = assistant
-        assistant.initialize {
-            if (startVoice) {
-                assistant.speak(
-                    "Merhaba. Ben Seyfi Usta. Motosiklet teşhis asistanınızım. " +
-                        "Bana Seyfi Usta diye seslenin."
-                ) {
-                    assistant.startListening()
-                }
-            }
-        }
-    }
-
-    private fun greetAndListen() {
-        val assistant = seyfiUstaAI ?: return
-        assistant.speak(
-            "Merhaba. Ben Seyfi Usta. Motosiklet teşhis asistanınızım. " +
-                "Bana Seyfi Usta diye seslenin."
-        ) {
-            assistant.startListening()
-        }
-    }
-
-    @Deprecated("Deprecated by Android")
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == seyfiPermissionRequestCode) {
-            if (grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
-            ) {
-                if (seyfiUstaAI == null) initializeSeyfiAssistant(startVoice = false)
-                greetAndListen()
-            } else {
-                Toast.makeText(
-                    this,
-                    "SEYFİ USTA için mikrofon izni gerekli. Manuel teşhis ekranları çalışmaya devam eder.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -262,7 +121,6 @@ class MainActivity : ComponentActivity() {
         applyImmersiveMode()
         when (currentScreen) {
             "HOME" -> showHome()
-            "SEYFI" -> showSeyfiChat()
             "LIVE" -> showLiveData()
             "TESTS" -> showTests()
             "LOGS" -> showLogs()
@@ -289,395 +147,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        seyfiUstaAI?.release()
-        seyfiUstaAI = null
         liveLoop = false
         closeAdapter()
         io.shutdownNow()
         super.onDestroy()
-    }
-
-    private fun handleSeyfiCommand(rawCommand: String) {
-        val assistant = seyfiUstaAI ?: return
-        if (rawCommand.isNotBlank()) {
-            log("Seyfi Usta mikrofon duydu: $rawCommand")
-            Toast.makeText(this, "Mikrofon duydu: $rawCommand", Toast.LENGTH_SHORT).show()
-        }
-
-        // Türkçe konuşma modelinin sık yaptığı uyandırma sözü yazım hatalarını düzelt.
-        // Vosk küçük Türkçe modelinde "Seyfi Usta" farklı yazımlarla çıkabiliyor.
-        // Önce Türkçe karakterleri sadeleştir, sonra sık görülen fonetik hataları düzelt.
-        val normalizedSpeech = java.text.Normalizer.normalize(
-            rawCommand.lowercase(java.util.Locale("tr", "TR")),
-            java.text.Normalizer.Form.NFD
-        )
-            .replace(Regex("\\p{Mn}+"), "")
-            .replace("ı", "i")
-            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
-            .replace(Regex("\\b(on kinal|on kanal|sey fusta|seyf usta|seyfiusta|sefi usta|seifi usta)\\b"), "seyfi usta")
-            .replace(Regex("\\b(seyfi|seyf|sefi|seifi)\\b"), "seyfi")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-
-        val wakeDetected = Regex("\\bseyfi\\b")
-            .containsMatchIn(normalizedSpeech)
-        val commandInput: String
-
-        // Uyandırma kelimesi söylendiyse yalnızca onu çıkar.
-        // Uyandırma kelimesi kaçırılmış olsa bile bilinen temel komutları
-        // (ör. "ana sayfa", "canlı veri", "taramaya başla") çalıştır.
-        assistant.pauseForProcessing()
-        commandInput = if (wakeDetected) {
-            normalizedSpeech
-                .replace(Regex("\\b(seyfi|şeyfi|sefi|seifi|seyfı)\\s+usta\\b"), " ")
-                .replace(Regex("\\b(seyfi|şeyfi|sefi|seifi|seyfı)\\b"), " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-        } else if (seyfiAwaitingCommand) {
-            normalizedSpeech
-        } else {
-            normalizedSpeech
-        }
-
-        if (commandInput.isBlank() && wakeDetected) {
-            seyfiAwaitingCommand = true
-            Toast.makeText(this, "SEYFİ USTA: Uyandırma kelimesi algılandı.", Toast.LENGTH_SHORT).show()
-            assistant.speak("Dinliyorum.")
-            return
-        }
-
-        // "Sohbet" özel bir oturum açar. Oturum boyunca doğal cümleler
-        // yerel Qwen'e gider; uygulama işlemleri gerektiğinde araçlarla yürütülür.
-        val normalizedInput = commandInput.lowercase(java.util.Locale("tr", "TR")).trim()
-        if (normalizedInput in setOf("sohbet", "sohbet modu", "sohbete gec", "sohbet baslat")) {
-            seyfiChatMode = true
-            seyfiAwaitingCommand = false
-            log("Seyfi Usta sohbet modu açıldı.")
-            assistant.speak("Sohbet modundayım ustam. Bana istediğinizi doğal şekilde sorabilirsiniz.")
-            return
-        }
-
-        val exitChat = normalizedInput in setOf(
-            "sohbeti kapat", "sohbeti bitir", "sohbet modundan cik",
-            "komut moduna gec", "normal komut modu"
-        )
-        if (seyfiChatMode && exitChat) {
-            seyfiChatMode = false
-            seyfiAwaitingCommand = false
-            assistant.speak("Sohbet modundan çıktım. Komutlarınızı dinliyorum.")
-            return
-        }
-
-        seyfiAwaitingCommand = false
-        if (seyfiChatMode && commandInput.isNotBlank()) {
-            sendSeyfiChatMessage(commandInput)
-            return
-        }
-        val command = seyfiCommandHandler.handle(commandInput)
-
-        log("Seyfi Usta komutu: $rawCommand → ${command.action}")
-        Toast.makeText(this, "SEYFİ USTA komutu: ${command.action}", Toast.LENGTH_SHORT).show()
-
-        when (command.action) {
-            SeyfiAction.WAKE_WORD -> {
-                seyfiAwaitingCommand = true
-                assistant.speak("Dinliyorum.")
-            }
-
-            SeyfiAction.START_SCAN -> {
-                assistant.speak("ECU bağlantısını kontrol ediyorum.")
-                startDiagnosis()
-            }
-
-            SeyfiAction.READ_FAULTS -> {
-                showFaults()
-                speakFaultSummary()
-            }
-
-            SeyfiAction.EXPLAIN_FAULTS -> {
-                showFaults()
-                speakFaultDetails()
-            }
-
-            SeyfiAction.CLEAR_FAULTS -> {
-                confirmClearFaults()
-                assistant.speak(
-                    "Arıza silme onay ekranını açtım. Güvenlik için ekrandaki Sil ve Doğrula düğmesine basmanız gerekiyor."
-                )
-            }
-
-            SeyfiAction.SHOW_LIVE_DATA -> {
-                showLiveData()
-                if (!liveLoop) startLiveRead()
-                assistant.speak("Canlı veri ekranını açtım. Yalnızca ECU'dan gerçekten okunan değerleri kullanacağım.")
-            }
-
-            SeyfiAction.SHOW_RPM ->
-                speakLiveValue("rpm", "Motor devri", "devir/dakika")
-
-            SeyfiAction.SHOW_TEMPERATURE ->
-                speakLiveValue("coolant", "Motor soğutma suyu sıcaklığı", "derece")
-
-            SeyfiAction.SHOW_VOLTAGE ->
-                speakLiveValue("voltage", "Akü ve ECU voltajı", "volt")
-
-            SeyfiAction.SHOW_TPS ->
-                speakLiveValue("tps", "Gaz kelebeği konumu", "yüzde")
-
-            SeyfiAction.SHOW_MAP ->
-                speakLiveValue("map", "Emme manifoldu basıncı", "kilopaskal")
-
-            SeyfiAction.SHOW_CONNECTION_STATUS -> {
-                if (connected && viecarConnection.isConnected()) {
-                    assistant.speak("Viecar Wi-Fi adaptörü ve ECU bağlantısı açık görünüyor.")
-                } else {
-                    assistant.speak("Şu anda ECU bağlantısı yok. Gerçek bağlantıyı doğrulamak için taramaya başla komutunu verebilirsiniz.")
-                }
-            }
-
-            SeyfiAction.SHOW_HELP -> assistant.speak(
-                "Taramaya başla, arızaları oku veya açıkla, arızaları sil, canlı verileri oku, motor devri, " +
-                    "hararet, akü voltajı, gaz konumu, manifold basıncı, bağlantı durumu, test yap, " +
-                    "rapor hazırla veya ana sayfa diyebilirsiniz."
-            )
-
-            SeyfiAction.GO_HOME -> {
-                showHome()
-                assistant.speak("Ana sayfaya döndüm.")
-            }
-
-            SeyfiAction.SHOW_TESTS -> {
-                showTests()
-                assistant.speak("Sistem testleri ekranını açtım.")
-            }
-
-            SeyfiAction.EXPORT_REPORT -> {
-                exportDiagnosticReport()
-                assistant.speak("Teşhis raporu hazırlama ekranını açtım.")
-            }
-
-            SeyfiAction.STOP -> {
-                assistant.stopListening()
-                assistant.speak("Tamam, dinlemeyi durdurdum.")
-            }
-
-            SeyfiAction.UNKNOWN -> {
-                // Komut olmayan doğal dil mesajlarını yerel Qwen'e aktar.
-                sendSeyfiChatMessage(commandInput)
-            }
-        }
-    }
-
-    private fun sendSeyfiChatMessage(message: String) {
-        val assistant = seyfiUstaAI ?: return
-        if (message.isBlank()) return
-        seyfiChatHistory.append("SİZ: ").append(message).append("\n\n")
-        if (currentScreen == "SEYFI") showSeyfiChat()
-        Toast.makeText(this, "SEYFİ USTA: Yerel yapay zekâ yanıt hazırlıyor.", Toast.LENGTH_SHORT).show()
-        assistant.chat(message) { answer ->
-            log("Seyfi Usta yanıtı: $answer")
-            seyfiChatHistory.append("SEYFİ USTA: ").append(answer).append("\n\n")
-            if (currentScreen == "SEYFI") showSeyfiChat()
-            Toast.makeText(this, answer, Toast.LENGTH_LONG).show()
-        }
-    }
-
-    /**
-     * Qwen'in seçtiği uygulama aracını ana UI thread'inde çalıştırır.
-     * Model sadece izin verilen eylemleri seçebilir; gerçek ECU işlemlerini
-     * mevcut teşhis yöneticisi yürütür.
-     */
-    private fun executeSeyfiAppAction(action: String): String {
-        val perform: () -> String = {
-            when (action) {
-                "start_ecu_scan" -> {
-                    if (scanRunning.get()) {
-                        "ECU taraması zaten devam ediyor."
-                    } else {
-                        startDiagnosis()
-                        "Gerçek ECU taraması başlatıldı. Tarama tamamlanınca arıza sonuçları ekranda görünecek."
-                    }
-                }
-
-                "read_fault_codes" -> {
-                    if (!hasCompletedScan) {
-                        if (!scanRunning.get()) startDiagnosis()
-                        "Henüz tamamlanmış gerçek ECU taraması yok. Önce ECU taramasını başlattım; sonuçlar tamamlanınca arıza kodları okunabilir."
-                    } else {
-                        showFaults()
-                        if (faults.isEmpty()) {
-                            "Son gerçek ECU taramasında kayıtlı arıza kodu bulunmadı."
-                        } else {
-                            "Gerçek ECU taramasında bulunan arıza kodları: ${faults.joinToString(", ")}"
-                        }
-                    }
-                }
-
-                "clear_fault_codes" -> {
-                    if (!hasCompletedScan) {
-                        "Arıza silinmedi. Önce gerçek ECU taraması yapılmalı."
-                    } else if (faults.isEmpty()) {
-                        "Silinecek kayıtlı arıza kodu bulunmuyor."
-                    } else {
-                        confirmClearFaults()
-                        "Arıza silme onay penceresi açıldı. ECU arıza kodları, kullanıcı ekrandaki onayı vermeden silinmeyecek."
-                    }
-                }
-
-                "show_live_data" -> {
-                    showLiveData()
-                    if (!liveLoop) startLiveRead()
-                    "Canlı veri ekranı açıldı ve ECU canlı veri okuması başlatıldı."
-                }
-
-                "get_live_data" -> {
-                    if (liveValues.isEmpty()) {
-                        showLiveData()
-                        if (!liveLoop) startLiveRead()
-                        "Henüz okunmuş canlı ECU verisi yok. Gerçek veri okumasını başlattım."
-                    } else {
-                        val values = liveValues.entries.joinToString("; ") { (key, value) ->
-                            "$key = ${"%.2f".format(Locale.US, value)}"
-                        }
-                        "ECU'dan son okunan gerçek canlı veriler: $values"
-                    }
-                }
-
-                "connection_status" -> {
-                    if (connected && viecarConnection.isConnected()) {
-                        "Viecar Wi-Fi adaptörü ve ECU bağlantısı açık."
-                    } else {
-                        "Şu anda doğrulanmış Viecar/ECU bağlantısı yok."
-                    }
-                }
-
-                "show_home" -> {
-                    showHome()
-                    "Ana sayfa açıldı."
-                }
-
-                "show_tests" -> {
-                    showTests()
-                    "Sistem iletişim testleri ekranı açıldı. Testler mevcut güvenli, salt-okunur komutlarla sınırlıdır."
-                }
-
-                "export_report" -> {
-                    exportDiagnosticReport()
-                    "Teşhis raporu paylaşım penceresi açıldı."
-                }
-
-                "open_abs_workbench" -> {
-                    showAbsWorkbench()
-                    "ABS ECU ve 0x27 Seed-Key Laboratuvarı açıldı."
-                }
-
-                "scan_abs_ecu" -> {
-                    showAbsWorkbench()
-                    "ABS ECU tarama ekranı açıldı. Viecar Wi-Fi üzerinden ABS modüllerini otomatik taramak için tarama düğmesine basabilirsiniz."
-                }
-
-                "analyze_root_cause" -> {
-                    val report = DiagnosticIntelligence.analyze(faults, absFaults, liveValues)
-                    currentRiskScore = report.riskScore
-                    smartInsights = report.insights
-                    syncSeyfiRichContext()
-                    if (report.insights.isEmpty()) {
-                        "Mevcut gerçek verilerde kritik kök neden çakışması bulunmadı (Risk: ${report.riskScore}/100)."
-                    } else {
-                        "Kök neden analizi (Risk ${report.riskScore}/100): " + report.insights.joinToString(" | ")
-                    }
-                }
-
-                else -> "İstenen uygulama eylemi tanımlı değil; hiçbir işlem yapılmadı."
-            }
-        }
-
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return try { perform() } catch (e: Exception) {
-                "Uygulama işlemi başarısız: ${e.message}"
-            }
-        }
-
-        val latch = CountDownLatch(1)
-        var result = "Uygulama işlemi zaman aşımına uğradı."
-        mainHandler.post {
-            try {
-                result = perform()
-            } catch (e: Exception) {
-                result = "Uygulama işlemi başarısız: ${e.message}"
-            } finally {
-                latch.countDown()
-            }
-        }
-        return try {
-            if (latch.await(20, TimeUnit.SECONDS)) result
-            else "Uygulama ana ekranı 20 saniye içinde yanıt vermedi; işlem tamamlandı olarak bildirilmedi."
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-            "Uygulama işlemi beklenirken kesinti oldu."
-        }
-    }
-
-    private fun syncSeyfiRichContext() {
-        val report = DiagnosticIntelligence.analyze(faults, absFaults, liveValues)
-        seyfiUstaAI?.brain?.updateRichContext(
-            connected = connected,
-            liveValues = liveValues.toMap(),
-            engineFaults = faults.toList(),
-            absFaults = absFaults.toList(),
-            absSummary = absUds.lastAbsProfileSummary,
-            absSeedHex = absUds.lastSeedHex,
-            rootCauseInsights = report.insights,
-            riskScore = report.riskScore,
-            vehicleLabel = servicePlate,
-            complaint = serviceComplaint
-        )
-    }
-
-    private fun speakLiveValue(key: String, label: String, unit: String) {
-        val value = liveValues[key]
-        if (value == null || !value.isFinite()) {
-            seyfiUstaAI?.speak(
-                "$label henüz ECU'dan okunmadı. Önce Viecar bağlantısını kurup canlı veri okumayı başlatın."
-            )
-            return
-        }
-        val spoken = when (key) {
-            "rpm", "coolant", "map" -> value.toInt().toString()
-            "voltage" -> "%.2f".format(Locale.US, value)
-            else -> "%.1f".format(Locale.US, value)
-        }
-        seyfiUstaAI?.speak("$label: $spoken $unit.")
-    }
-
-    private fun speakFaultSummary() {
-        if (!hasCompletedScan) {
-            seyfiUstaAI?.speak("Henüz gerçek ECU taraması yapılmadı. Arıza kodlarını söyleyebilmem için önce tarama yapmalıyız.")
-        } else if (faults.isEmpty()) {
-            seyfiUstaAI?.speak("Son gerçek ECU taramasında kayıtlı, bekleyen veya kalıcı arıza kodu bulunmadı.")
-        } else {
-            val details = faults.take(5).joinToString(". ") { code ->
-                "${baseDtcCode(code)}: ${faultTitle(code)}"
-            }
-            seyfiUstaAI?.speak("${faults.size} arıza kaydı var. $details")
-        }
-    }
-
-    private fun speakFaultDetails() {
-        if (!hasCompletedScan) {
-            seyfiUstaAI?.speak("Önce gerçek ECU taraması yapmalıyız. Arıza kütüphanesindeki bilgiler ECU'dan okunmuş arıza değildir.")
-            return
-        }
-        if (faults.isEmpty()) {
-            seyfiUstaAI?.speak("Son ECU taramasında arıza kodu bulunmadı.")
-            return
-        }
-        val explanation = faults.take(3).joinToString(". ") { code ->
-            "${baseDtcCode(code)}. ${faultDescription(code)} Olası nedenler: " +
-                faultCauses(code).take(2).joinToString(", ") +
-                ". Kontrol önerileri: " + faultChecks(code).take(2).joinToString(", ")
-        }
-        seyfiUstaAI?.speak(explanation)
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -797,7 +270,7 @@ class MainActivity : ComponentActivity() {
             Triple("LIVE", "◉", "Canlı Veri"),
             Triple("TESTS", "⚒", "Test"),
             Triple("LOGS", "▤", "Hata Dökümü"),
-            Triple("SEYFI", "✦", "Seyfi Usta")
+            Triple("ABS", "🛑", "ABS / Key")
         )
         entries.forEach { (key, symbol, label) ->
             val selected = active == key || (key == "HOME" && active in listOf("FAULTS", "DETAIL", "SCAN"))
@@ -819,7 +292,7 @@ class MainActivity : ComponentActivity() {
                         "LIVE" -> showLiveData()
                         "TESTS" -> showTests()
                         "LOGS" -> showLogs()
-                        "SEYFI" -> showSeyfiChat()
+                        "ABS" -> showAbsWorkbench()
                     }
                 }
             }
@@ -970,8 +443,6 @@ class MainActivity : ComponentActivity() {
                 LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(3), 0, dp(3)) })
             side.addView(actionButton("🛑  ABS ECU & SEED-KEY", red) { showAbsWorkbench() },
                 LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(3), 0, dp(3)) })
-            side.addView(actionButton("✦  SEYFİ USTA / YEREL YAPAY ZEKÂ", cyan) { showSeyfiChat() },
-                LinearLayout.LayoutParams(-1, dp(58)).apply { setMargins(0, dp(3), 0, dp(3)) })
 
             val sideScroll = ScrollView(this).apply {
                 isFillViewport = false
@@ -1004,7 +475,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startDiagnosis() {
         if (!scanRunning.compareAndSet(false, true)) {
-            seyfiUstaAI?.speak("Usta, ECU taraması zaten devam ediyor.")
+            Toast.makeText(this, "ECU taraması zaten devam ediyor.", Toast.LENGTH_SHORT).show()
             return
         }
         val c = baseScreen("SCAN", true)
@@ -1028,7 +499,6 @@ class MainActivity : ComponentActivity() {
             try {
                 updateScan(8, "Viecar adaptörüne bağlanılıyor…")
                 ensureConnected()
-                mainHandler.post { seyfiUstaAI?.speak("Bağlantı kuruldu, taramayı başlatıyorum.") }
                 updateScan(35, "ECU yanıtı kontrol ediliyor…")
                 val support = elm("0100", 5000)
                 val supportHex = support.filter { it in "0123456789ABCDEF" }
@@ -1068,7 +538,7 @@ class MainActivity : ComponentActivity() {
                 updateScan(100, "Tarama tamamlandı")
                 mainHandler.post {
                     faults = found.toMutableList()
-                    // Tarama sırasında okunan gerçek ECU snapshot'ını rapor ve Seyfi Usta için sakla.
+                    // Tarama sırasında okunan gerçek ECU snapshot'ını servis raporu için sakla.
                     liveValues.clear()
                     liveValues.putAll(diagnosticSnapshot)
                     rpm = diagnosticSnapshot["rpm"]?.toInt() ?: -1
@@ -1085,28 +555,11 @@ class MainActivity : ComponentActivity() {
                     }
                     smartInsights.forEach { log("Akıllı teşhis: $it") }
 
-                    // SEYFİ USTA BEYNİNİ TÜM 17 PID + ABS + KÖK NEDEN VERİLERİYLE GÜNCELLE
-                    syncSeyfiRichContext()
-
                     if (currentScreen == "SCAN") showFaults()
-                    if (faults.isEmpty()) {
-                        seyfiUstaAI?.speak("Gerçek ECU taraması tamamlandı. Okunan arıza yanıtlarında kayıtlı, bekleyen veya kalıcı arıza kodu bulunmadı.")
-                    } else {
-                        val spokenFaults = faults.take(4).joinToString(". ") { code ->
-                            "${baseDtcCode(code)}. ${faultTitle(code)}"
-                        }
-                        seyfiUstaAI?.speak(
-                            "Tarama tamamlandı. ${faults.size} arıza kaydı bulundu. $spokenFaults"
-                        )
-                    }
                 }
             } catch (e: Exception) {
                 mainHandler.post {
                     log("Tarama hatası: ${e.message}")
-                    seyfiUstaAI?.speak(
-                        "ECU'ya bağlanamadım. Kablo ve adaptör bağlantısını kontrol eder misiniz? " +
-                            "Motorun kontağı açık mı?"
-                    )
                     if (currentScreen == "SCAN") {
                         progressLine?.text = "ECU'YA BAĞLANILAMADI\nKablo ve adaptör bağlantısını kontrol edin.\nMotor kontağının açık olduğundan emin olun."
                         statusLine?.text = "● ECU BAĞLANTISI KURULAMADI"
@@ -1568,9 +1021,6 @@ class MainActivity : ComponentActivity() {
         liveGauge?.value = rpm
         liveGauge?.invalidate()
 
-        // Seyfi Usta beynine tüm 17 canlı sensör + ABS + kök neden bilgisini ilet
-        syncSeyfiRichContext()
-
         val definitions = liveMetricDefinitions()
         definitions.forEach { def ->
             val value = liveValues[def.key]
@@ -1901,7 +1351,6 @@ class MainActivity : ComponentActivity() {
                 mainHandler.post {
                     outputView.text = msg
                     log("ABS [$label]: ${msg.take(220)}")
-                    syncSeyfiRichContext()
                 }
             }
         }
@@ -2214,97 +1663,6 @@ class MainActivity : ComponentActivity() {
                 busy.set(false)
             }
         }
-    }
-
-    private fun showSeyfiChat() {
-        val c = baseScreen("SEYFI")
-        c.addView(header("SEYFİ USTA • YEREL YAPAY ZEKÂ"))
-
-        val statusCard = neonCard("YEREL MODEL DURUMU", cyan)
-        fun combinedAssistantStatus(): String {
-            val assistant = seyfiUstaAI
-            return if (assistant == null) {
-                "Asistan başlatılıyor. Mikrofon izni bekleniyor olabilir."
-            } else {
-                "YAPAY ZEKÂ: ${assistant.getModelStatus()}\n\nSES / MİKROFON: ${assistant.getVoiceStatus()}"
-            }
-        }
-        val status = text(combinedAssistantStatus(), 13, white)
-        status.setPadding(dp(4), dp(6), dp(4), dp(6))
-        statusCard.addView(status)
-        statusCard.addView(actionButton("MODEL DURUMUNU YENİLE", blue) {
-            status.text = combinedAssistantStatus()
-        })
-        c.addView(statusCard)
-
-        // Model indirme yüzdesi ve hata durumu ekranda kendiliğinden güncellensin.
-        val statusRefresh = object : Runnable {
-            override fun run() {
-                if (!status.isAttachedToWindow) return
-                status.text = combinedAssistantStatus()
-                status.postDelayed(this, 700L)
-            }
-        }
-        status.post(statusRefresh)
-
-        val chatCard = neonCard("SEYFİ USTA İLE SOHBET", cyan)
-        val transcript = text(
-            seyfiChatHistory.toString().ifBlank {
-                "Merhaba, ben Seyfi Usta. Yerel model hazır olduğunda motosikletin hakkında teknik sorularını yanıtlayacağım.\n\n"
-            },
-            14, white
-        ).apply {
-            gravity = Gravity.TOP
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            minHeight = dp(220)
-            background = rounded(panel2, blue, 10)
-        }
-        val transcriptScroll = ScrollView(this).apply {
-            isFillViewport = false
-            addView(transcript, ViewGroup.LayoutParams(-1, -2))
-        }
-        chatCard.addView(transcriptScroll, LinearLayout.LayoutParams(-1, dp(280)))
-
-        val question = EditText(this).apply {
-            hint = "Seyfi Usta'ya soru sor..."
-            setTextColor(white)
-            setHintTextColor(muted)
-            minLines = 2
-            maxLines = 4
-            gravity = Gravity.TOP
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(panel2, cyan, 10)
-        }
-        addGap(chatCard, 8)
-        chatCard.addView(question)
-        chatCard.addView(actionButton("SORUYU GÖNDER", green) {
-            val prompt = question.text.toString().trim()
-            if (prompt.isBlank()) {
-                Toast.makeText(this, "Önce bir soru yazın.", Toast.LENGTH_SHORT).show()
-            } else {
-                seyfiChatHistory.append("SİZ: ").append(prompt).append("\n\n")
-                transcript.text = seyfiChatHistory.toString()
-                question.setText("")
-                val assistant = seyfiUstaAI
-                if (assistant == null) {
-                    seyfiChatHistory.append("SEYFİ USTA: Asistan henüz başlatılmadı. Uygulamayı yeniden açıp bağlantıyı kontrol edin.\n\n")
-                    transcript.text = seyfiChatHistory.toString()
-                } else {
-                    status.text = combinedAssistantStatus()
-                    assistant.chat(prompt) { answer ->
-                        seyfiChatHistory.append("SEYFİ USTA: ").append(answer).append("\n\n")
-                        transcript.text = seyfiChatHistory.toString()
-                        status.text = combinedAssistantStatus()
-                        transcriptScroll.post { transcriptScroll.fullScroll(View.FOCUS_DOWN) }
-                    }
-                }
-            }
-        })
-        chatCard.addView(actionButton("SOHBETİ TEMİZLE", blue) {
-            seyfiChatHistory.clear()
-            showSeyfiChat()
-        })
-        c.addView(chatCard)
     }
 
     private fun showLogs() {
