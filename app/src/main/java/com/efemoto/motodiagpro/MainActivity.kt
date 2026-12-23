@@ -50,7 +50,12 @@ class MainActivity : ComponentActivity() {
     private val busy = AtomicBoolean(false)
     private val scanRunning = AtomicBoolean(false)
     private val viecarConnection by lazy { ViecarConnection(socketFactory = { createWifiBoundSocket() }) }
-    private val absUds by lazy { AbsUdsManager { cmd, timeout -> elm(cmd, timeout) } }
+    private val absUds by lazy {
+        AbsUdsManager(
+            sendElm = { cmd, timeout -> elm(cmd, timeout) },
+            onReconnect = { ensureAbsTransport() }
+        )
+    }
     @Volatile private var connected = false
     @Volatile private var lastRaw = ""
     @Volatile private var currentScreen = "HOME"
@@ -1336,12 +1341,7 @@ class MainActivity : ComponentActivity() {
             outputView.text = "$label çalışıyor…"
             io.execute {
                 val msg = try {
-                    if (!connected || !viecarConnection.isConnected()) {
-                        viecarConnection.connect(7000)
-                        elm("ATZ", 5000); Thread.sleep(1000)
-                        listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATAL").forEach { elm(it, 2000) }
-                        connected = true
-                    }
+                    ensureAbsTransport()
                     work()
                 } catch (e: Exception) {
                     "HATA ($label): ${e.message}"
@@ -1731,11 +1731,32 @@ class MainActivity : ComponentActivity() {
         return wifiNetwork.socketFactory.createSocket()
     }
 
+    private fun ensureAbsTransport() {
+        if (connected && viecarConnection.isConnected()) {
+            try {
+                elm("AT", 2000)
+                return
+            } catch (_: Exception) {
+                closeAdapter()
+            }
+        }
+        closeAdapter()
+        viecarConnection.connect(7000)
+        elm("ATZ", 5000)
+        Thread.sleep(1000)
+        listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATAL").forEach { elm(it, 2000) }
+        connected = true
+        mainHandler.post { statusLine?.apply { text = "● VIECAR / ECU BAĞLI"; setTextColor(green) } }
+    }
+
     private fun ensureConnected(onExchange: ((String, String) -> Unit)? = null) {
         if (connected && viecarConnection.isConnected()) {
             // Java Socket.isConnected uzak ucun kapandığını tek başına algılamaz; ELM'e hafif AT sorgusu gönder.
             try {
                 elm("AT", 2000)
+                if (absUds.isAbsModeActive()) {
+                    absUds.restoreStandardObd()
+                }
                 return
             } catch (_: Exception) {
                 closeAdapter()

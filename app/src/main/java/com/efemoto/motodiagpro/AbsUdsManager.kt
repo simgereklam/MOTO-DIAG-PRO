@@ -7,7 +7,8 @@ import java.util.Locale
  * ABS ECU Tarama, Arıza Okuma/Silme ve 0x27 SecurityAccess (Seed-Key) yöneticisi.
  */
 class AbsUdsManager(
-    private val sendElm: (String, Int) -> String
+    private val sendElm: (String, Int) -> String,
+    private val onReconnect: (() -> Unit)? = null
 ) {
     data class AbsAddress(
         val name: String,
@@ -48,13 +49,15 @@ class AbsUdsManager(
 
     private var failedKeyAttempts = 0
     private var hardLocked = false
-    private var activeAddress: AbsAddress? = null
+    @Volatile private var activeAddress: AbsAddress? = null
     var lastSeedHex: String = ""
         private set
     var lastSeedLevel: Int = 0x01
         private set
     var lastAbsProfileSummary: String = "Henüz ABS modülüne bağlanılmadı."
         private set
+
+    fun isAbsModeActive(): Boolean = activeAddress != null
 
     companion object {
         val CANDIDATES = listOf(
@@ -112,13 +115,13 @@ class AbsUdsManager(
             "ATFCSH${addr.txHex.uppercase(Locale.US)}",
             "ATFCSD300000",
             "ATFCSM1"
-        ).forEach { cmd -> sendElm(cmd, 2000) }
+        ).forEach { cmd -> sendElm(cmd, 2500) }
         activeAddress = addr
     }
 
     fun restoreStandardObd() {
         listOf("ATSP0", "ATSH7DF", "ATCRA", "ATFCSM0", "ATCAF1", "ATH0", "ATS0").forEach { cmd ->
-            try { sendElm(cmd, 1500) } catch (_: Exception) {}
+            try { sendElm(cmd, 2000) } catch (_: Exception) {}
         }
         activeAddress = null
     }
@@ -193,11 +196,12 @@ class AbsUdsManager(
         val found = mutableListOf<DiscoveredAbs>()
         for (cand in CANDIDATES) {
             try {
+                onReconnect?.invoke()
                 configureAddress(cand)
-                val probe = udsExchange(byteArrayOf(0x3E, 0x00), 1200)
+                val probe = udsExchange(byteArrayOf(0x3E, 0x00), 2500)
                 val alive = probe.ok || probe.nrc != null
                 if (!alive) {
-                    val sProbe = udsExchange(byteArrayOf(0x10, 0x01), 1200)
+                    val sProbe = udsExchange(byteArrayOf(0x10, 0x01), 2500)
                     if (!sProbe.ok && sProbe.nrc == null) continue
                 }
                 val ident = readIdentification()
