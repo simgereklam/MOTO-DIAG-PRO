@@ -662,6 +662,22 @@ class MainActivity : ComponentActivity() {
                 c.addView(card)
             }
         }
+        if (absFaults.isNotEmpty()) {
+            c.addView(text("ABS ECU ARIZA KODLARI (${absFaults.size})", 14, red, true).apply { setPadding(dp(3), dp(12), dp(3), dp(4)) })
+            absFaults.forEach { code ->
+                val card = neonCard(null, red)
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                row.addView(text("🛑", 24, red, true))
+                val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+                labels.addView(text(code, 18, white, true))
+                labels.addView(text(faultTitle(code), 13, muted))
+                row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(text("›", 34, cyan, true))
+                card.addView(row)
+                card.setOnClickListener { selectedFault = code; showingLibraryLookup = false; showFaultDetail() }
+                c.addView(card)
+            }
+        }
         addGap(c, 10)
         c.addView(actionButton("⌕  ARIZA KODU ARA / AÇIKLAMASINI İNCELE", cyan) { promptFaultLookup() })
         addGap(c, 5)
@@ -676,16 +692,21 @@ class MainActivity : ComponentActivity() {
 
     private fun promptFaultLookup() {
         val input = EditText(this).apply {
-            hint = "Örn. P0335"
+            hint = "Örn. P0335 veya C0031"
             setSingleLine()
             setTextColor(white)
             setHintTextColor(muted)
             setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(panel2, cyan, 10)
+        }
+        val box = FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(input, FrameLayout.LayoutParams(-1, -2))
         }
         AlertDialog.Builder(this)
             .setTitle("ARIZA KODU KÜTÜPHANESİ")
-            .setMessage("Bir arıza kodunun açıklamasını bağlantı olmadan arayabilirsiniz. Bu işlem ECU taraması yapmaz.")
-            .setView(input)
+            .setMessage("Bir motor veya ABS arıza kodunun açıklamasını bağlantı olmadan arayabilirsiniz. Bu işlem ECU taraması yapmaz.")
+            .setView(box)
             .setNegativeButton("VAZGEÇ", null)
             .setPositiveButton("AÇIKLAMAYI GÖSTER") { _, _ ->
                 val code = input.text.toString().trim().uppercase(Locale.US)
@@ -1298,10 +1319,11 @@ class MainActivity : ComponentActivity() {
         c.addView(header("ABS ECU & 0x27 SEED-KEY"))
 
         val infoCard = neonCard("VIECAR WI-FI CAN / UDS ABS BAĞLANTISI", red)
-        infoCard.addView(text(
+        val absStatusText = text(
             "Aktif ABS: ${absUds.lastAbsProfileSummary}\nLockout Koruması: ${absUds.lockoutStatusText()}",
             13, white
-        ))
+        )
+        infoCard.addView(absStatusText)
         val txInput = EditText(this).apply {
             hint = "TX CAN ID (ör. 760, 7B0, 720)"
             setText("760")
@@ -1327,6 +1349,22 @@ class MainActivity : ComponentActivity() {
             background = rounded(panel2, blue, 10)
         }
 
+        fun cleanCanId(raw: String, fallback: String): String {
+            val cleaned = raw.trim().uppercase(Locale.US).removePrefix("0X").replace(Regex("[^0-9A-F]"), "")
+            return if (cleaned.length == 3 || cleaned.length == 8) cleaned else fallback
+        }
+
+        fun buildAbsAddress(): AbsUdsManager.AbsAddress {
+            val tx = cleanCanId(txInput.text.toString(), "760")
+            val rx = cleanCanId(rxInput.text.toString(), "768")
+            return AbsUdsManager.AbsAddress("ABS ECU", tx, rx, extended = tx.length > 3 || rx.length > 3)
+        }
+
+        fun parseHexLevel(raw: String): Int {
+            val cleaned = raw.trim().uppercase(Locale.US).removePrefix("0X").replace(Regex("[^0-9A-F]"), "")
+            return cleaned.toIntOrNull(16) ?: 0x01
+        }
+
         addGap(infoCard, 6)
         infoCard.addView(txInput)
         addGap(infoCard, 5)
@@ -1350,6 +1388,7 @@ class MainActivity : ComponentActivity() {
                 }
                 mainHandler.post {
                     outputView.text = msg
+                    absStatusText.text = "Aktif ABS: ${absUds.lastAbsProfileSummary}\nLockout Koruması: ${absUds.lockoutStatusText()}"
                     log("ABS [$label]: ${msg.take(220)}")
                 }
             }
@@ -1376,12 +1415,11 @@ class MainActivity : ComponentActivity() {
         })
         addGap(infoCard, 5)
         infoCard.addView(actionButton("🔍  ABS ARIZA KODLARINI OKU (0x19)", cyan) {
-            val tx = txInput.text.toString().trim().ifBlank { "760" }
-            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            val addr = buildAbsAddress()
             runAbsJob("ABS Arıza Okuma") {
-                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                absUds.configureAddress(addr)
                 val (ok, list) = absUds.readAbsDtcs()
-                if (!ok) return@runAbsJob "ABS ECU 0x19 arıza sorgusuna yanıt vermedi (0x$tx/0x$rx)."
+                if (!ok) return@runAbsJob "ABS ECU 0x19 arıza sorgusuna yanıt vermedi (0x${addr.txHex}/0x${addr.rxHex})."
                 absFaults = list.map { "${it.code} • ABS ${it.statusLabel}" }.toMutableList()
                 if (list.isEmpty()) "✓ ABS ECU temiz — kayıtlı arıza kodu bulunmadı."
                 else list.joinToString("\n") { "${it.code}-${it.ftb} [${it.statusLabel}]: ${DtcDatabase.title(it.code)}" }
@@ -1389,15 +1427,14 @@ class MainActivity : ComponentActivity() {
         })
         addGap(infoCard, 5)
         infoCard.addView(actionButton("🗑  ABS ARIZA SİL & DOĞRULA (0x14)", yellow) {
-            val tx = txInput.text.toString().trim().ifBlank { "760" }
-            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            val addr = buildAbsAddress()
             AlertDialog.Builder(this)
                 .setTitle("ABS ARIZALARINI SİL")
                 .setMessage("Kontak açık, motor kapalı olmalı. ABS ECU'ya 0x14 gönderilip yeniden okunarak doğrulanacak. Devam?")
                 .setNegativeButton("VAZGEÇ", null)
                 .setPositiveButton("SİL VE DOĞRULA") { _, _ ->
                     runAbsJob("ABS Arıza Silme") {
-                        absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                        absUds.configureAddress(addr)
                         val (ok, resMsg) = absUds.clearAbsDtcs()
                         if (ok) absFaults.clear()
                         resMsg
@@ -1427,21 +1464,19 @@ class MainActivity : ComponentActivity() {
         secCard.addView(levelInput)
         addGap(secCard, 5)
         secCard.addView(actionButton("🔑  1. ABS SEED AL (0x27 RequestSeed)", yellow) {
-            val tx = txInput.text.toString().trim().ifBlank { "760" }
-            val rx = rxInput.text.toString().trim().ifBlank { "768" }
-            val lvl = levelInput.text.toString().trim().toIntOrNull(16) ?: 0x01
+            val addr = buildAbsAddress()
+            val lvl = parseHexLevel(levelInput.text.toString())
             runAbsJob("ABS Seed Alma") {
-                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                absUds.configureAddress(addr)
                 val res = absUds.requestSeed(lvl, openExtended = true)
                 "${res.message}\nSeed HEX: ${res.seedHex.ifBlank { "—" }}\nLockout: ${absUds.lockoutStatusText()}"
             }
         })
         addGap(secCard, 5)
         secCard.addView(actionButton("🛡  GÜVENLİ SEVİYE TARA (01/03/05/11)", cyan) {
-            val tx = txInput.text.toString().trim().ifBlank { "760" }
-            val rx = rxInput.text.toString().trim().ifBlank { "768" }
+            val addr = buildAbsAddress()
             runAbsJob("Güvenlik Seviye Tarama") {
-                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                absUds.configureAddress(addr)
                 AbsUdsManager.SAFE_SEED_LEVELS.joinToString("\n") { lvl ->
                     val r = absUds.requestSeed(lvl, openExtended = (lvl == 0x01))
                     "Level 0x%02X → %s".format(Locale.US, lvl, if (r.ok) "SEED: ${r.seedHex}" else r.message)
@@ -1452,15 +1487,26 @@ class MainActivity : ComponentActivity() {
         secCard.addView(keyInput)
         addGap(secCard, 5)
         secCard.addView(actionButton("🔓  2. KEY GÖNDER & KİLİDİ AÇ (0x27 SendKey)", green) {
-            val tx = txInput.text.toString().trim().ifBlank { "760" }
-            val rx = rxInput.text.toString().trim().ifBlank { "768" }
-            val lvl = levelInput.text.toString().trim().toIntOrNull(16) ?: 0x01
+            val addr = buildAbsAddress()
+            val lvl = parseHexLevel(levelInput.text.toString())
             val keyHex = keyInput.text.toString().trim()
             runAbsJob("ABS SendKey") {
-                absUds.configureAddress(AbsUdsManager.AbsAddress("ABS ECU", tx, rx))
+                absUds.configureAddress(addr)
                 val r = absUds.sendKey(lvl, keyHex)
                 "${r.message}\nLockout: ${absUds.lockoutStatusText()}"
             }
+        })
+        addGap(secCard, 5)
+        secCard.addView(actionButton("🛡  LOCKOUT KORUMASINI SIFIRLA", yellow) {
+            AlertDialog.Builder(this)
+                .setTitle("LOCKOUT KORUMASINI SIFIRLA")
+                .setMessage("Yalnızca doğru Key'i doğruladıysanız veya kontağı kapatıp beklediyseniz sıfırlayın. Devam?")
+                .setNegativeButton("VAZGEÇ", null)
+                .setPositiveButton("SIFIRLA") { _, _ ->
+                    absUds.resetLockoutGuard()
+                    absStatusText.text = "Aktif ABS: ${absUds.lastAbsProfileSummary}\nLockout Koruması: ${absUds.lockoutStatusText()}"
+                    outputView.text = "Lockout sayacı sıfırlandı: ${absUds.lockoutStatusText()}"
+                }.show()
         })
         addGap(secCard, 5)
         secCard.addView(actionButton("↩  MOTOR OBD-II MODUNA DÖN", blue) {
@@ -1701,7 +1747,9 @@ class MainActivity : ComponentActivity() {
             appendLine("Müşteri: ${serviceCustomer.ifBlank { "—" }}")
             appendLine("Araç / Plaka: ${servicePlate.ifBlank { "—" }}")
             appendLine("Şikâyet / Not: ${serviceComplaint.ifBlank { "—" }}")
-            appendLine("Arıza kodları: ${faults.joinToString().ifBlank { "Kayıtlı arıza yok / henüz taranmadı" }}")
+            appendLine("Motor arıza kodları: ${faults.joinToString().ifBlank { "Kayıtlı arıza yok / henüz taranmadı" }}")
+            appendLine("ABS modülü: ${absUds.lastAbsProfileSummary}")
+            appendLine("ABS arıza kodları: ${absFaults.joinToString().ifBlank { "Kayıtlı ABS arızası yok / henüz taranmadı" }}")
             appendLine("Akıllı risk puanı: $currentRiskScore / 100")
             appendLine("CANLI ECU VERİLERİ")
             if (liveValues.isEmpty()) appendLine("Canlı veri snapshot'ı alınmadı.")

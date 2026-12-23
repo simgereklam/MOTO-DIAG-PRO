@@ -10,7 +10,7 @@
         android:allowBackup="true"
         android:label="MOTO DIAG PRO"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar"
+        android:theme="@style/Theme.MaterialComponents.NoActionBar"
         android:usesCleartextTraffic="true">
 
         <activity
